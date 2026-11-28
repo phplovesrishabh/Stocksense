@@ -2,7 +2,7 @@
 
 # StockSense
 
-### Real-time Inventory Management System — Built for Odoo Hackathon 2026
+### Real-time Inventory Management System 
 
 [![Status](https://img.shields.io/badge/Status-Active%20Development-brightgreen?style=flat-square)](/)
 [![Version](https://img.shields.io/badge/Version-1.0%20MVP-blue?style=flat-square)](/)
