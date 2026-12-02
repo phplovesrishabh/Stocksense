@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { quantity, unitLabel } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Save, Loader2, ArrowLeft, Info, Package, Building2, ListOrdered, Scale } from 'lucide-react';
+import { Save, Loader2, ArrowLeft, Info, Package, Building2, Scale } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import api from '../../lib/api';
@@ -21,10 +23,10 @@ const itemVariants = {
 export default function AdjustmentForm() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  
+
   const [warehouses, setWarehouses] = useState([]);
   const [products, setProducts] = useState([]);
-  
+
   const [formData, setFormData] = useState({
     warehouse_id: '',
     product_id: '',
@@ -32,43 +34,29 @@ export default function AdjustmentForm() {
     reason: ''
   });
 
-  const [recordedQty, setRecordedQty] = useState(0);
+  const selectedProduct = products.find(product => product.id === formData.product_id);
+  const recordedQty = selectedProduct?.stock_levels?.find(stock => stock.warehouse_id === formData.warehouse_id)?.quantity ?? 0;
 
-  useEffect(() => {
-    fetchFormData();
-  }, []);
-
-  const fetchFormData = async () => {
+  const load = useCallback(async (signal) => {
     try {
       const [whRes, prodRes] = await Promise.all([
-        api.get('/warehouses'),
-        api.get('/products')
+        api.get('/warehouses', { signal }),
+        api.get('/products', { signal })
       ]);
       setWarehouses(whRes.data.data || []);
       setProducts(prodRes.data.data || []);
     } catch (err) {
+      if (signal.aborted) return;
       toast.error('Failed to load initial data');
       console.error(err);
     }
-  };
+  }, []);
 
-  useEffect(() => {
-    if (formData.warehouse_id && formData.product_id) {
-      const product = products.find(p => p.id === formData.product_id);
-      if (product && product.stock_levels) {
-        const stock = product.stock_levels.find(s => s.warehouse_id === formData.warehouse_id);
-        setRecordedQty(stock ? stock.quantity : 0);
-      } else {
-        setRecordedQty(0);
-      }
-    } else {
-      setRecordedQty(0);
-    }
-  }, [formData.warehouse_id, formData.product_id, products]);
+  usePageLoad(load);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.warehouse_id || !formData.product_id || formData.physical_qty === '' || !formData.reason) {
+    if (!formData.warehouse_id || !formData.product_id || formData.physical_qty === '' || !formData.reason.trim()) {
       return toast.error('Please fill in all fields');
     }
 
@@ -76,12 +64,13 @@ export default function AdjustmentForm() {
     try {
       await api.post('/adjustments', {
         ...formData,
+        recorded_qty: recordedQty,
         physical_qty: parseInt(formData.physical_qty)
       });
       toast.success('Adjustment submitted for approval');
       navigate('/adjustments');
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to create adjustment');
+      toast.error(err.message || 'Failed to create adjustment');
       console.error(err);
     } finally {
       setLoading(false);
@@ -93,11 +82,11 @@ export default function AdjustmentForm() {
   return (
     <div className="flex flex-col h-full overflow-hidden relative">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-brand-primary/10 via-transparent to-transparent pointer-events-none" />
-      
+
       {/* Header */}
       <div className="px-8 py-6 border-b border-white/5 bg-background-dark/50 backdrop-blur-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 sticky top-0 z-10">
         <div className="flex items-center gap-4">
-          <Link to="/adjustments" className="p-2 text-text-secondary hover:text-white hover:bg-white/5 rounded-xl transition-colors">
+          <Link aria-label="Back to adjustments" to="/adjustments" className="p-2 text-text-secondary hover:text-white hover:bg-white/5 rounded-xl transition-colors">
             <ArrowLeft className="w-6 h-6" />
           </Link>
           <div>
@@ -128,15 +117,15 @@ export default function AdjustmentForm() {
 
           <form onSubmit={handleSubmit} className="glass-card rounded-2xl border-white/10 overflow-hidden relative">
             <div className="absolute top-0 right-0 w-64 h-64 bg-brand-primary/5 rounded-full blur-3xl -z-10 translate-x-1/3 -translate-y-1/3" />
-            
+
             <div className="p-8 space-y-8">
-              
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <motion.div variants={itemVariants} className="space-y-2">
-                  <label className="text-xs font-bold text-text-secondary uppercase tracking-wider flex items-center gap-2">
+                  <label htmlFor="count-warehouse_id" className="text-xs font-bold text-text-secondary uppercase tracking-wider flex items-center gap-2">
                     <Building2 className="w-4 h-4" /> Warehouse
                   </label>
-                  <select
+                  <select id="count-warehouse_id"
                     value={formData.warehouse_id}
                     onChange={e => setFormData({...formData, warehouse_id: e.target.value})}
                     className="glass-input w-full"
@@ -149,10 +138,10 @@ export default function AdjustmentForm() {
                 </motion.div>
 
                 <motion.div variants={itemVariants} className="space-y-2">
-                  <label className="text-xs font-bold text-text-secondary uppercase tracking-wider flex items-center gap-2">
+                  <label htmlFor="count-product_id" className="text-xs font-bold text-text-secondary uppercase tracking-wider flex items-center gap-2">
                     <Package className="w-4 h-4" /> Product
                   </label>
-                  <select
+                  <select id="count-product_id"
                     value={formData.product_id}
                     onChange={e => setFormData({...formData, product_id: e.target.value})}
                     className="glass-input w-full"
@@ -168,10 +157,10 @@ export default function AdjustmentForm() {
 
               <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-3 gap-6 bg-white/[0.02] p-6 rounded-2xl border border-white/5">
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-text-secondary uppercase tracking-wider">Recorded Qty</label>
-                  <input
-                    type="number"
-                    value={recordedQty}
+                  <label htmlFor="count-recorded" className="text-xs font-bold text-text-secondary uppercase tracking-wider">Recorded Qty</label>
+                  <input id="count-recorded"
+                    type="text"
+                    value={quantity(recordedQty, selectedProduct?.unit_of_measure)}
                     disabled
                     className="glass-input w-full opacity-50 cursor-not-allowed font-mono text-xl"
                   />
@@ -179,8 +168,8 @@ export default function AdjustmentForm() {
 
                 <div className="space-y-2 relative">
                   <div className="absolute -inset-1 bg-gradient-to-r from-brand-primary/20 to-brand-secondary/20 rounded-xl blur-lg transition-opacity opacity-50 group-hover:opacity-100" />
-                  <label className="text-xs font-bold text-white uppercase tracking-wider relative">Physical Qty (New)</label>
-                  <input
+                  <label htmlFor="count-physical_qty" className="text-xs font-bold text-white uppercase tracking-wider relative">Physical Qty (New) {unitLabel(selectedProduct?.unit_of_measure, formData.physical_qty)}</label>
+                  <input id="count-physical_qty"
                     type="number"
                     min="0"
                     value={formData.physical_qty}
@@ -196,22 +185,23 @@ export default function AdjustmentForm() {
                   <div className={`glass-input w-full font-mono text-xl flex items-center bg-transparent
                     ${formData.physical_qty === '' ? 'text-text-muted' : delta > 0 ? 'text-emerald-400 font-bold' : delta < 0 ? 'text-rose-400 font-bold' : 'text-text-muted'}`}
                   >
-                    {formData.physical_qty === '' ? '-' : (delta > 0 ? '+' : '') + delta}
+                    {formData.physical_qty === '' ? '-' : quantity(delta, selectedProduct?.unit_of_measure, true)}
                   </div>
                 </div>
               </motion.div>
 
               <motion.div variants={itemVariants} className="space-y-2">
-                <label className="text-xs font-bold text-text-secondary uppercase tracking-wider flex items-center gap-2">
-                  <Scale className="w-4 h-4" /> Reason for Adjustment
+                <label htmlFor="count-reason" className="text-xs font-bold text-text-secondary uppercase tracking-wider flex items-center gap-2">
+                  <Scale className="w-4 h-4" /> Reason for Adjustment (required)
                 </label>
-                <textarea
+                <textarea id="count-reason" required aria-label="Reason for adjustment" aria-describedby="reason-help"
                   value={formData.reason}
                   onChange={e => setFormData({...formData, reason: e.target.value})}
                   rows="3"
                   className="glass-input w-full resize-none text-white"
                   placeholder="e.g., Inventory recount, damaged goods..."
                 />
+                <p id="reason-help" className="text-sm text-text-secondary">{!formData.reason.trim() && "Enter a reason to submit."}</p>
               </motion.div>
 
             </div>
@@ -219,8 +209,8 @@ export default function AdjustmentForm() {
             <motion.div variants={itemVariants} className="px-8 py-5 border-t border-white/5 bg-black/20 flex justify-end">
               <button
                 type="submit"
-                disabled={loading || !formData.warehouse_id || !formData.product_id || formData.physical_qty === '' || !formData.reason}
-                className="flex items-center gap-2 px-8 py-3 rounded-xl font-medium bg-gradient-to-r from-brand-primary to-brand-secondary text-white hover:shadow-lg hover:shadow-brand-primary/25 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:transform-none"
+                disabled={loading || !formData.warehouse_id || !formData.product_id || formData.physical_qty === '' || !formData.reason.trim()}
+                className="flex items-center gap-2 px-8 py-3 rounded-xl font-medium board-primary text-white hover:shadow-lg  hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:transform-none"
               >
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
                 Submit for Approval

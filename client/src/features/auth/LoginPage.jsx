@@ -37,19 +37,19 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0F1117] px-4">
+    <div className="min-h-screen flex items-center justify-center board-auth px-4">
       {/* Background gradient blobs */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-violet-600/20 rounded-full blur-3xl" />
+        <div className="absolute -top-40 -left-40 w-96 h-96 bg-white/5 rounded-full blur-3xl" />
+        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-white/[0.025] rounded-full blur-3xl" />
       </div>
 
       <div className="relative w-full max-w-md">
         {/* Card */}
-        <div className="bg-[#1A1D27] border border-white/10 rounded-2xl p-8 shadow-2xl">
+        <div className="glass-card border border-white/10 rounded-2xl p-8 shadow-2xl">
           {/* Logo */}
           <div className="flex flex-col items-center mb-8">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center mb-3 shadow-lg shadow-indigo-500/30">
+            <div className="w-12 h-12 rounded-xl board-tile flex items-center justify-center mb-3 shadow-lg shadow-black/30">
               <Package className="w-6 h-6 text-white" />
             </div>
             <h1 className="text-2xl font-bold text-white tracking-tight">StockSense</h1>
@@ -72,8 +72,8 @@ export default function LoginPage() {
                 value={form.email}
                 onChange={handleChange}
                 placeholder="you@company.com"
-                className="w-full rounded-lg bg-[#0F1117] border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600
-                           focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                className="w-full rounded-lg bg-bg-base border border-white/10 px-4 py-2.5 text-sm text-white placeholder:text-neutral-500
+                           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-transparent transition"
               />
             </div>
 
@@ -85,7 +85,7 @@ export default function LoginPage() {
                 </label>
                 <Link
                   to="/reset-password"
-                  className="text-xs text-indigo-400 hover:text-indigo-300 transition"
+                  className="text-xs text-brand-primary hover:text-brand-primary transition"
                 >
                   Forgot password?
                 </Link>
@@ -99,9 +99,8 @@ export default function LoginPage() {
                   required
                   value={form.password}
                   onChange={handleChange}
-                  placeholder="••••••••"
-                  className="w-full rounded-lg bg-[#0F1117] border border-white/10 px-4 py-2.5 pr-11 text-sm text-white placeholder-slate-600
-                             focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                  className="w-full rounded-lg bg-bg-base border border-white/10 px-4 py-2.5 pr-11 text-sm text-white placeholder:text-neutral-500
+                             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-transparent transition"
                 />
                 <button
                   type="button"
@@ -120,10 +119,10 @@ export default function LoginPage() {
               type="submit"
               disabled={loading}
               className="w-full flex items-center justify-center gap-2 rounded-lg
-                         bg-gradient-to-r from-indigo-500 to-violet-600
-                         hover:from-indigo-400 hover:to-violet-500
+                         board-primary
+
                          disabled:opacity-60 disabled:cursor-not-allowed
-                         px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25
+                         px-4 py-2.5 text-sm font-semibold text-white shadow-lg 
                          transition-all duration-200 active:scale-[0.98]"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -134,13 +133,13 @@ export default function LoginPage() {
           {/* Footer */}
           <p className="mt-6 text-center text-sm text-slate-500">
             Don't have an account?{' '}
-            <Link to="/signup" className="text-indigo-400 hover:text-indigo-300 font-medium transition">
+            <Link to="/signup" className="text-brand-primary hover:text-brand-primary font-medium transition">
               Create one
             </Link>
           </p>
         </div>
 
-        <p className="mt-4 text-center text-xs text-slate-600">
+        <p className="mt-4 text-center text-xs text-neutral-400">
           StockSense — Inventory Management System
         </p>
       </div>

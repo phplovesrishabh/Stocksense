@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { timeLabel, activityText, documentRef } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
 import { Package, AlertTriangle, XCircle, Inbox, Truck, RefreshCw, BookOpen, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PageHeader from '../../components/layout/PageHeader';
@@ -6,7 +8,7 @@ import KPICard from '../../components/ui/KPICard';
 import Badge from '../../components/ui/Badge';
 import api from '../../lib/api';
 import useRealtimeSync from '../../hooks/useRealtimeSync';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
 
 export default function DashboardPage() {
@@ -20,38 +22,27 @@ export default function DashboardPage() {
   const { user } = useAuthStore();
   const isManager = user?.role === 'manager';
 
-  const fetchData = async () => {
+  const load = useCallback(async (signal) => {
     try {
-      setRefreshing(true);
       const [kpisRes, ledgerRes] = await Promise.all([
-        api.get('/dashboard').catch(() => ({ data: { data: {
-          total_products: 0,
-          low_stock_items: 0,
-          out_of_stock_items: 0,
-          pending_receipts: 0,
-          pending_deliveries: 0
-        }}})),
-        api.get('/ledger?limit=10').catch(() => ({ data: { data: [] } }))
+        api.get('/dashboard', { signal }),
+        isManager ? api.get('/ledger?limit=10', { signal }) : Promise.resolve({ data: { data: [] } })
       ]);
 
       setKpis(kpisRes.data.data);
       setRecentActivity(ledgerRes.data.data || []);
       setError(null);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err.message || 'Failed to load dashboard data');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted) setRefreshing(false);
     }
-  };
+  }, [isManager]);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  useRealtimeSync(['products', 'stock_levels', 'receipts', 'deliveries', 'adjustments'], () => {
-    fetchData();
-  });
+  const fetchData = usePageLoad(load);
+  useRealtimeSync(['products', 'stock_levels', 'receipts', 'deliveries', 'adjustments'], fetchData, isManager ? 15000 : 0);
 
   if (loading) {
     return (
@@ -63,6 +54,8 @@ export default function DashboardPage() {
       </div>
     );
   }
+
+  if (error) return <div role="alert" className="p-6">{error} <button onClick={() => { setRefreshing(true); fetchData(); }}>Retry</button></div>;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -80,7 +73,7 @@ export default function DashboardPage() {
             </span>
             <button 
               onClick={fetchData}
-              className="p-2 text-text-secondary hover:text-white glass-button"
+              className="min-h-11 min-w-11 grid place-items-center text-text-secondary hover:text-white glass-button"
               title="Refresh"
               disabled={refreshing}
             >
@@ -90,7 +83,7 @@ export default function DashboardPage() {
         }
       />
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
         <AnimatePresence>
           {showLowStockBanner && kpis?.low_stock_items > 0 && (
             <motion.div 
@@ -115,8 +108,8 @@ export default function DashboardPage() {
                 </p>
               </div>
               <button 
-                onClick={() => setShowLowStockBanner(false)}
-                className="p-2 text-amber-500/50 hover:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
+                aria-label="Dismiss low-stock alert" onClick={() => setShowLowStockBanner(false)}
+                className="min-h-11 min-w-11 grid place-items-center text-amber-400 hover:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors"
               >
                 <XCircle className="w-5 h-5" />
               </button>
@@ -124,7 +117,7 @@ export default function DashboardPage() {
           )}
         </AnimatePresence>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 lg:grid-cols-5 min-[360px]:max-lg:[&>*:first-child]:col-span-2">
           <KPICard
             title="Total Products"
             value={kpis?.total_products || 0}
@@ -149,28 +142,28 @@ export default function DashboardPage() {
             onClick={() => navigate('/products?filter=out_of_stock')}
           />
           <KPICard
-            title="Pending Receipts"
+            subtitle="Draft, waiting or ready" title="Pending Receipts"
             value={kpis?.pending_receipts || 0}
             icon={Inbox}
             delay={0.4}
-            onClick={() => navigate('/receipts?filter=pending')}
+            onClick={() => navigate('/receipts?status=pending')}
           />
           <KPICard
-            title="Pending Deliveries"
+            subtitle="Draft, waiting or ready" title="Pending Deliveries"
             value={kpis?.pending_deliveries || 0}
             icon={Truck}
             delay={0.5}
-            onClick={() => navigate('/deliveries?filter=pending')}
+            onClick={() => navigate('/deliveries?status=pending')}
           />
         </div>
 
-        <motion.div 
+        {isManager && <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.6 }}
-          className="glass-card flex flex-col min-h-[400px]"
+          className="glass-card flex flex-col min-h-[320px]"
         >
-          <div className="px-6 py-5 border-b border-white/10 flex justify-between items-center bg-white/5">
+          <div className="px-6 py-5 border-b border-white/10 flex justify-between items-center bg-white/[0.025]">
             <h2 className="text-lg font-heading font-semibold text-white flex items-center gap-2">
               <Activity className="w-5 h-5 text-brand-primary" />
               Recent Activity
@@ -189,13 +182,28 @@ export default function DashboardPage() {
                 </p>
               </div>
             ) : (
-              <table className="w-full text-sm text-left border-separate border-spacing-y-2">
+              <>
+              <ul aria-label="Recent activity" className="divide-y divide-white/10 md:hidden">
+                {recentActivity.map(act => {
+                  const ref = documentRef(act.details);
+                  return <li key={act._id} className="space-y-2 p-3 [overflow-wrap:anywhere]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge status={act.actionType} />
+                      <time className="text-xs text-text-secondary" dateTime={act.timestamp}>{timeLabel(act.timestamp)}</time>
+                    </div>
+                    <p className="font-medium">{activityText(act)}</p>
+                    <p className="text-sm text-text-secondary">{[act.movement?.warehouse, act.performedBy?.email || 'System'].filter(Boolean).join(' · ')}</p>
+                    {ref && <Link className="inline-flex min-h-11 items-center underline" to={ref.path}>Reference {ref.label}</Link>}
+                  </li>;
+                })}
+              </ul>
+              <table className="hidden md:table w-full text-sm text-left border-separate border-spacing-y-2">
                 <thead className="text-xs text-text-secondary uppercase tracking-wider">
                   <tr>
                     <th className="px-6 py-4 font-semibold">Date</th>
                     <th className="px-6 py-4 font-semibold">Type</th>
                     <th className="px-6 py-4 font-semibold">Reference</th>
-                    <th className="px-6 py-4 font-semibold">Product</th>
+                    <th className="px-6 py-4 font-semibold">Activity</th>
                     <th className="px-6 py-4 font-semibold">Warehouse</th>
                     <th className="px-6 py-4 font-semibold">User</th>
                   </tr>
@@ -210,21 +218,21 @@ export default function DashboardPage() {
                       className="bg-white/5 hover:bg-white/10 transition-colors group"
                     >
                       <td className="px-6 py-4 whitespace-nowrap text-text-secondary rounded-l-xl group-hover:text-white transition-colors">
-                        {new Date(act.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        {timeLabel(act.timestamp)}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <Badge status={act.actionType} />
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap font-mono text-white/80 group-hover:text-white">
-                        {(act.details?.receiptId || act.details?.deliveryId || act.details?.adjustmentId || '-').split('-')[0]}
+                        {documentRef(act.details) ? <Link className="underline" to={documentRef(act.details).path}>{documentRef(act.details).label}</Link> : '—'}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="font-medium text-white group-hover:text-brand-primary transition-colors">{act.details?.productName || 'Unknown Product'}</div>
-                        <div className="text-xs text-text-secondary font-mono mt-1">{act.details?.productSku || '-'}</div>
+                        <div className="font-medium text-white group-hover:text-brand-primary transition-colors">{activityText(act)}</div>
+                        <div className="text-xs text-text-secondary font-mono mt-1"></div>
                       </td>
                       <td className="px-6 py-4 text-white">
                         <span className="px-2.5 py-1 bg-white/10 rounded-lg text-xs font-medium border border-white/5">
-                          {act.details?.warehouseName || (act.details?.warehouseId || '-').split('-')[0]}
+                          {act.movement?.warehouse || '—'}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-text-secondary rounded-r-xl">
@@ -234,9 +242,10 @@ export default function DashboardPage() {
                   ))}
                 </tbody>
               </table>
+              </>
             )}
           </div>
-        </motion.div>
+        </motion.div>}
       </div>
     </div>
   );

@@ -31,6 +31,9 @@ export default function ProtectedRoute({
     return <Navigate to={redirectTo} replace />;
   }
 
+  if (!user.membership) return <p role="alert" className="p-6">Workspace access could not be loaded. Check the database migration and refresh.</p>;
+  if (user.membership !== 'active') return <Navigate to="/signup" replace />;
+
   // Logged in but wrong role → redirect to dashboard (not a 403 page for simplicity)
   if (!allowedRoles.includes(user.role)) {
     return <Navigate to="/dashboard" replace />;

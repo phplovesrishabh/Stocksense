@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { dateLabel, quantity } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Filter, Eye, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -10,38 +12,40 @@ import useAuthStore from '../../store/authStore';
 import useRealtimeSync from '../../hooks/useRealtimeSync';
 
 export default function AdjustmentsList() {
-  const [adjustments, setAdjustments] = useState([]);
+  const [rows, setAdjustments] = useState([]);
+  const [loadError, setLoadError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuthStore();
   const isManager = user?.role === 'manager';
 
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLowerCase();
+  const adjustments = rows.filter(row => [row.id, row.product?.name, row.product?.sku]
+    .some(value => value?.toLowerCase().includes(term)));
   const statusFilter = searchParams.get('status') || '';
 
-  useEffect(() => {
-    fetchAdjustments();
-  }, [statusFilter]);
-
-  useRealtimeSync(['adjustments'], () => {
-    fetchAdjustments();
-  });
-
-  const fetchAdjustments = async () => {
-    setLoading(true);
+  const load = useCallback(async (signal) => {
     try {
       let endpoint = '/adjustments';
       if (statusFilter) {
         endpoint += `?status=${statusFilter}`;
       }
-      
-      const res = await api.get(endpoint).catch(() => ({ data: { data: [] } }));
+
+      const res = await api.get(endpoint, { signal });
+      setLoadError(null);
       setAdjustments(res.data.data || []);
     } catch (err) {
+      if (signal.aborted) return;
+      setLoadError(err.message);
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [statusFilter]);
+
+  const fetchAdjustments = usePageLoad(load);
+  useRealtimeSync(['adjustments'], fetchAdjustments);
 
   const handleFilter = (e) => {
     const val = e.target.value;
@@ -53,6 +57,8 @@ export default function AdjustmentsList() {
     setSearchParams(searchParams);
   };
 
+  if (loadError) return <div role="alert" className="p-6">{loadError} <button onClick={fetchAdjustments}>Retry</button></div>;
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader 
@@ -61,7 +67,7 @@ export default function AdjustmentsList() {
         action={
           <Link
             to="/adjustments/new"
-            className="flex items-center gap-2 bg-gradient-to-r from-brand-primary to-brand-secondary hover:from-brand-primary/90 hover:to-brand-secondary/90 text-white px-5 py-2.5 rounded-xl font-medium transition-all shadow-lg shadow-brand-primary/25 hover:shadow-brand-primary/40"
+            className="flex items-center gap-2 board-primary   text-white px-5 py-2.5 rounded-xl font-medium transition-all shadow-lg  "
           >
             <Plus className="w-4 h-4" />
             New Adjustment
@@ -80,7 +86,8 @@ export default function AdjustmentsList() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-brand-primary transition-colors" />
             <input
               type="text"
-              placeholder="Search products..."
+              aria-label="Search adjustments" value={search} onChange={e => setSearch(e.target.value)}
+              placeholder="Search by product, SKU or reference"
               className="w-full glass-input pl-12 pr-4 py-3 outline-none"
             />
           </div>
@@ -146,7 +153,7 @@ export default function AdjustmentsList() {
                     <td colSpan="7" className="p-0">
                       <EmptyState 
                         title="No adjustments found"
-                        description={statusFilter ? "No adjustments match your filters." : "Create a new adjustment to request a stock update."}
+                        description={term ? `No adjustments match “${search.trim()}”.` : statusFilter ? "No adjustments match your filters." : "Create a new adjustment to request a stock update."}
                         icon={Plus}
                       />
                     </td>
@@ -162,7 +169,7 @@ export default function AdjustmentsList() {
                         className="bg-white/5 hover:bg-white/10 transition-colors group"
                       >
                         <td className="px-6 py-4 text-text-secondary rounded-l-xl">
-                          {new Date(adj.submitted_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                          {dateLabel(adj.submitted_at)}
                         </td>
                         <td className="px-6 py-4">
                           <div className="font-medium text-white group-hover:text-brand-primary transition-colors">{adj.product?.name || 'Unknown Product'}</div>
@@ -175,7 +182,7 @@ export default function AdjustmentsList() {
                         </td>
                         <td className="px-6 py-4">
                           <span className={`px-2 py-1 rounded-md text-sm font-mono font-medium ${adj.delta > 0 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : adj.delta < 0 ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-white/10 text-text-secondary border border-white/20'}`}>
-                            {adj.delta > 0 ? '+' : ''}{adj.delta}
+                            {quantity(adj.delta, adj.product?.unit_of_measure, true)}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-white">

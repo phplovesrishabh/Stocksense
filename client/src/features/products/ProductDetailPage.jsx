@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import useRealtimeSync from '../../hooks/useRealtimeSync';
+import { dateLabel, quantity, unitLabel, refLabel } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import { ChevronLeft, Edit2, Loader2, Package, Activity, Layers, Tag } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Badge from '../../components/ui/Badge';
@@ -23,35 +26,36 @@ const itemVariants = {
 
 export default function ProductDetailPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { user } = useAuthStore();
   const isManager = user?.role === 'manager';
 
+  const [error, setError] = useState(null);
   const [product, setProduct] = useState(null);
   const [recentMovements, setRecentMovements] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchProductDetails();
-  }, [id]);
-
-  const fetchProductDetails = async () => {
-    setLoading(true);
+  const load = useCallback(async (signal) => {
     try {
       const [productRes, ledgerRes] = await Promise.all([
-        api.get(`/products/${id}`),
-        api.get(`/ledger?product_id=${id}&limit=5`).catch(() => ({ data: { data: [] } }))
+        api.get(`/products/${id}`, { signal }),
+        isManager ? api.get(`/ledger?product_id=${id}&limit=5`, { signal }) : Promise.resolve({ data: { data: [] } })
       ]);
 
+      setError(null);
       setProduct(productRes.data.data);
       setRecentMovements(ledgerRes.data.data || []);
     } catch (err) {
+      if (signal.aborted) return;
       console.error(err);
-      navigate('/products');
+      setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [id, isManager]);
+
+  const refresh = usePageLoad(load);
+  useRealtimeSync(['products', 'stock_levels', 'adjustments', 'receipts', 'deliveries'], refresh);
+  if (error) return <div role="alert" className="p-6">{error} <button onClick={refresh}>Retry</button></div>;
 
   if (loading || !product) {
     return (
@@ -71,7 +75,7 @@ export default function ProductDetailPage() {
       {/* Header */}
       <div className="px-8 py-6 border-b border-white/5 bg-background-dark/50 backdrop-blur-xl flex items-start justify-between sticky top-0 z-10">
         <div className="flex items-center gap-4">
-          <Link to="/products" className="p-2 text-text-secondary hover:text-white hover:bg-white/5 rounded-xl transition-colors self-start mt-1">
+          <Link aria-label="Back to products" to="/products" className="p-2 text-text-secondary hover:text-white hover:bg-white/5 rounded-xl transition-colors self-start mt-1">
             <ChevronLeft className="w-6 h-6" />
           </Link>
           <div>
@@ -83,7 +87,7 @@ export default function ProductDetailPage() {
               <Badge status={status} />
             </div>
             <p className="text-sm font-medium text-text-muted flex items-center gap-2">
-              <span>Added on {new Date(product.created_at).toLocaleDateString()}</span>
+              <span>Added on {dateLabel(product.created_at)}</span>
             </p>
           </div>
         </div>
@@ -128,7 +132,7 @@ export default function ProductDetailPage() {
                 </div>
                 <div className="text-xs font-medium text-text-muted uppercase tracking-wider">Unit of Measure</div>
               </div>
-              <div className="text-xl font-heading font-bold text-white uppercase">{product.unit_of_measure}</div>
+              <div className="text-xl font-heading font-bold text-white">{unitLabel(product.unit_of_measure)}</div>
             </motion.div>
 
             <motion.div variants={itemVariants} className="glass-card rounded-2xl p-6 relative overflow-hidden group">
@@ -139,7 +143,7 @@ export default function ProductDetailPage() {
                 </div>
                 <div className="text-xs font-medium text-text-muted uppercase tracking-wider">Reorder Threshold</div>
               </div>
-              <div className="text-xl font-heading font-bold text-white">{product.reorder_threshold || '—'}</div>
+              <div className="text-xl font-heading font-bold text-white">{quantity(product.reorder_threshold, product.unit_of_measure)}</div>
             </motion.div>
 
             <motion.div variants={itemVariants} className="glass-card rounded-2xl p-6 relative overflow-hidden group border-brand-primary/20">
@@ -151,7 +155,7 @@ export default function ProductDetailPage() {
                 <div className="text-xs font-medium text-text-muted uppercase tracking-wider">Total Stock</div>
               </div>
               <div className="text-3xl font-heading font-bold text-transparent bg-clip-text bg-gradient-to-r from-white to-brand-primary/80">
-                {totalStock}
+                {quantity(totalStock, product.unit_of_measure)}
               </div>
             </motion.div>
           </div>
@@ -196,7 +200,7 @@ export default function ProductDetailPage() {
                             {sl.warehouses?.location || sl.location || '—'}
                           </td>
                           <td className="px-6 py-4 text-white font-mono text-right text-lg">
-                            {sl.quantity}
+                            {quantity(sl.quantity, product.unit_of_measure)}
                           </td>
                           <td className="px-6 py-4 flex justify-center">
                             <Badge status={st} />
@@ -211,11 +215,11 @@ export default function ProductDetailPage() {
           </motion.div>
 
           {/* Recent Movements (last 5) */}
-          <motion.div variants={itemVariants} className="glass-card rounded-2xl overflow-hidden">
+          {isManager && <motion.div variants={itemVariants} className="glass-card rounded-2xl overflow-hidden">
             <div className="px-6 py-5 border-b border-white/5 bg-white/[0.02]">
               <h2 className="text-lg font-heading font-semibold text-white flex items-center gap-3">
                 <Activity className="w-5 h-5 text-brand-secondary" />
-                Recent Movements
+                Recent Movements <Link className="text-sm underline" to={`/ledger?product_id=${id}`}>View filtered ledger</Link>
               </h2>
             </div>
             <div className="overflow-x-auto">
@@ -239,21 +243,21 @@ export default function ProductDetailPage() {
                     recentMovements.map((move) => (
                       <tr key={move._id} className="hover:bg-white/[0.02] transition-colors group">
                         <td className="px-6 py-4 font-medium text-text-secondary">
-                          {new Date(move.timestamp).toLocaleDateString()}
+                          {dateLabel(move.timestamp)}
                         </td>
                         <td className="px-6 py-4">
                           <Badge status={move.actionType} />
                         </td>
                         <td className={`px-6 py-4 text-right font-mono text-base ${
-                          (move.details?.quantityDelta || 0) > 0 ? 'text-emerald-400 font-medium' : 
-                          (move.details?.quantityDelta || 0) < 0 ? 'text-rose-400 font-medium' : 
+                          move.movement?.quantity > 0 ? 'text-emerald-400 font-medium' :
+                          move.movement?.quantity < 0 ? 'text-rose-400 font-medium' :
                           'text-white'
                         }`}>
-                          {(move.details?.quantityDelta || 0) > 0 ? '+' : ''}{move.details?.quantityDelta || 0}
+                          {quantity(move.movement?.quantity, product.unit_of_measure, true)}
                         </td>
                         <td className="px-6 py-4">
                           <span className="px-2 py-1 bg-white/5 border border-white/5 rounded font-mono text-xs text-text-muted group-hover:text-text-secondary transition-colors">
-                            {(move.details?.receiptId || move.details?.deliveryId || move.details?.adjustmentId || '-').split('-')[0]}
+                            {refLabel(move.details?.receiptId || move.details?.deliveryId || move.details?.adjustmentId)}
                           </span>
                         </td>
                       </tr>
@@ -262,7 +266,7 @@ export default function ProductDetailPage() {
                 </tbody>
               </table>
             </div>
-          </motion.div>
+          </motion.div>}
 
         </motion.div>
       </div>

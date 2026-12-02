@@ -1,9 +1,10 @@
+if (!process.env.STOCKSENSE_ACCESS_TOKEN) throw new Error('Set STOCKSENSE_ACCESS_TOKEN to a valid session token.');
 const API_URL = 'http://localhost:3001/api/v1';
 
 async function request(method, path, body = null) {
   const options = {
     method,
-    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer SEED_TOKEN' },
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.STOCKSENSE_ACCESS_TOKEN },
   };
   if (body) {
     options.body = JSON.stringify(body);

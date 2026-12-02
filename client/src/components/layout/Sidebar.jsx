@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
+  Bell, Users,
   LayoutDashboard, 
   Package, 
   Inbox, 
@@ -29,18 +30,18 @@ export default function Sidebar() {
     { name: 'Receipts', path: '/receipts', icon: Inbox },
     { name: 'Deliveries', path: '/deliveries', icon: Truck },
     { name: 'Adjustments', path: '/adjustments', icon: Scale },
-    { name: 'Ledger', path: '/ledger', icon: BookOpen },
+    ...(isManager ? [{name:'Staff', path:'/staff', icon:Users}, {name:'Notifications', path:'/notifications', icon:Bell}, { name: 'Ledger', path: '/ledger', icon: BookOpen }] : []),
   ];
 
   return (
     <motion.div 
-      animate={{ width: collapsed ? 80 : 280 }}
+      animate={{ width: collapsed ? 76 : 238 }}
       transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-      className="flex flex-col bg-bg-surface/50 backdrop-blur-xl border-r border-white/10 relative shrink-0 z-50 h-full"
+      className="flex flex-col board-sidebar border-r border-white/10 relative shrink-0 z-50 h-full"
     >
       {/* Brand Header */}
-      <div className="h-20 flex items-center px-6 border-b border-white/10">
-        <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-brand-primary to-brand-secondary shadow-lg shadow-brand-primary/20 shrink-0">
+      <div className="h-18 flex items-center px-6 border-b border-white/10">
+        <div className="relative flex items-center justify-center board-tile w-9 h-9 rounded-lg shrink-0">
           <Logo className="w-6 h-6 text-white" />
         </div>
         <AnimatePresence>
@@ -58,7 +59,7 @@ export default function Sidebar() {
       </div>
 
       {/* Nav Items */}
-      <div className="flex-1 overflow-y-auto py-6 space-y-2 px-3 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto py-4 space-y-1 px-3 custom-scrollbar">
         {navItems.map((item) => {
           const isActive = location.pathname.startsWith(item.path);
           return (
@@ -66,7 +67,7 @@ export default function Sidebar() {
               key={item.path}
               to={item.path}
               className={clsx(
-                "flex items-center px-3 py-3.5 rounded-xl transition-all duration-300 relative group overflow-hidden",
+                "flex items-center px-3 py-2.5 rounded-lg transition-all duration-300 relative group overflow-hidden",
                 isActive 
                   ? "text-white shadow-lg" 
                   : "text-text-secondary hover:text-white hover:bg-white/5"
@@ -76,7 +77,7 @@ export default function Sidebar() {
               {isActive && (
                 <motion.div 
                   layoutId="activeNavTab"
-                  className="absolute inset-0 bg-gradient-to-r from-brand-primary/20 to-brand-secondary/20 border border-white/10 rounded-xl"
+                  className="absolute inset-0 board-active rounded-lg"
                   initial={false}
                   transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                 />
@@ -84,7 +85,7 @@ export default function Sidebar() {
               {isActive && (
                 <motion.div 
                   layoutId="activeNavIndicator"
-                  className="absolute left-0 top-1/4 bottom-1/4 w-1 bg-brand-primary rounded-r-full"
+                  className="absolute left-0 top-1/4 bottom-1/4 w-0.5 bg-brand-primary rounded-r-full"
                   initial={false}
                   transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                 />
@@ -112,7 +113,7 @@ export default function Sidebar() {
             <NavLink
               to="/settings"
               className={({ isActive }) => clsx(
-                "flex items-center px-3 py-3.5 rounded-xl transition-all duration-300 relative group overflow-hidden",
+                "flex items-center px-3 py-2.5 rounded-lg transition-all duration-300 relative group overflow-hidden",
                 isActive 
                   ? "text-white" 
                   : "text-text-secondary hover:text-white hover:bg-white/5"
@@ -124,7 +125,7 @@ export default function Sidebar() {
                   {isActive && (
                     <motion.div 
                       layoutId="activeNavTab"
-                      className="absolute inset-0 bg-gradient-to-r from-brand-primary/20 to-brand-secondary/20 border border-white/10 rounded-xl"
+                      className="absolute inset-0 board-active rounded-lg"
                       initial={false}
                       transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                     />
@@ -132,7 +133,7 @@ export default function Sidebar() {
                   {isActive && (
                     <motion.div 
                       layoutId="activeNavIndicator"
-                      className="absolute left-0 top-1/4 bottom-1/4 w-1 bg-brand-primary rounded-r-full"
+                      className="absolute left-0 top-1/4 bottom-1/4 w-0.5 bg-brand-primary rounded-r-full"
                       initial={false}
                       transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                     />
@@ -160,8 +161,8 @@ export default function Sidebar() {
       {/* User Profile & Collapse Toggle */}
       <div className="border-t border-white/10 p-4 flex flex-col gap-3 bg-black/10">
         <button
-          onClick={() => setCollapsed(!collapsed)}
-          className="absolute -right-3 top-10 w-6 h-6 bg-brand-primary rounded-full flex justify-center items-center text-white shadow-lg shadow-brand-primary/30 hover:scale-110 transition-transform cursor-pointer z-50 border border-white/20"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}
+          className="absolute -right-3 top-10 w-6 h-6 board-tile rounded-full hidden md:flex justify-center items-center text-white shadow-lg shadow-brand-primary/30 hover:scale-110 transition-transform cursor-pointer z-50 border border-white/20"
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -169,7 +170,7 @@ export default function Sidebar() {
 
         {/* Profile */}
         <NavLink 
-          to="/profile"
+          aria-label="Open profile" to="/profile"
           className={({ isActive }) => clsx(
             "flex items-center gap-3 p-2.5 rounded-xl transition-all duration-300",
             collapsed ? "justify-center" : "",
@@ -177,7 +178,7 @@ export default function Sidebar() {
           )}
           title="My Profile"
         >
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-brand-primary to-brand-secondary flex items-center justify-center text-white font-bold shrink-0 overflow-hidden shadow-inner">
+          <div className="w-10 h-10 rounded-full board-tile flex items-center justify-center text-white font-bold shrink-0 overflow-hidden shadow-inner">
             {user?.avatarUrl ? (
               <img src={user.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
             ) : (

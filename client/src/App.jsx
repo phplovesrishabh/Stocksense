@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 
 import useAuthStore from './store/authStore';
 import ProtectedRoute from './router/ProtectedRoute';
@@ -9,42 +9,41 @@ import ProtectedRoute from './router/ProtectedRoute';
 import AppLayout from './components/layout/AppLayout';
 
 // Auth pages
-import LoginPage        from './features/auth/LoginPage';
-import SignupPage       from './features/auth/SignupPage';
-import ResetPasswordPage from './features/auth/ResetPasswordPage';
+const LoginPage = lazy(() => import('./features/auth/LoginPage'));
+const SignupPage = lazy(() => import('./features/auth/SignupPage'));
+const ResetPasswordPage = lazy(() => import('./features/auth/ResetPasswordPage'));
 
 // Features
-import DashboardPage    from './features/dashboard/DashboardPage';
-import ProductsListPage from './features/products/ProductsListPage';
-import ProductFormPage  from './features/products/ProductFormPage';
-import ProductDetailPage from './features/products/ProductDetailPage';
+const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage'));
+const ProductsListPage = lazy(() => import('./features/products/ProductsListPage'));
+const ProductFormPage = lazy(() => import('./features/products/ProductFormPage'));
+const ProductDetailPage = lazy(() => import('./features/products/ProductDetailPage'));
 
-import ReceiptsList     from './features/receipts/ReceiptsList';
-import ReceiptForm      from './features/receipts/ReceiptForm';
-import ReceiptDetail    from './features/receipts/ReceiptDetail';
+const ReceiptsList = lazy(() => import('./features/receipts/ReceiptsList'));
+const ReceiptForm = lazy(() => import('./features/receipts/ReceiptForm'));
+const ReceiptDetail = lazy(() => import('./features/receipts/ReceiptDetail'));
 
-import DeliveriesList   from './features/deliveries/DeliveriesList';
-import DeliveryForm     from './features/deliveries/DeliveryForm';
-import DeliveryDetail   from './features/deliveries/DeliveryDetail';
+const DeliveriesList = lazy(() => import('./features/deliveries/DeliveriesList'));
+const DeliveryForm = lazy(() => import('./features/deliveries/DeliveryForm'));
+const DeliveryDetail = lazy(() => import('./features/deliveries/DeliveryDetail'));
 
-import AdjustmentsList  from './features/adjustments/AdjustmentsList';
-import AdjustmentForm   from './features/adjustments/AdjustmentForm';
-import AdjustmentDetail from './features/adjustments/AdjustmentDetail';
+const AdjustmentsList = lazy(() => import('./features/adjustments/AdjustmentsList'));
+const AdjustmentForm = lazy(() => import('./features/adjustments/AdjustmentForm'));
+const AdjustmentDetail = lazy(() => import('./features/adjustments/AdjustmentDetail'));
 
-import LedgerPage       from './features/ledger/LedgerPage';
+const LedgerPage = lazy(() => import('./features/ledger/LedgerPage'));
 
-import SettingsPage     from './features/settings/SettingsPage';
-import ProfilePage      from './features/profile/ProfilePage';
+const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
+const ProfilePage = lazy(() => import('./features/profile/ProfilePage'));
+
+const StaffPage = lazy(() => import('./features/settings/StaffPage'));
+const NotificationsPage = lazy(() => import('./features/settings/NotificationsPage'));
 
 export default function App() {
   const initialize = useAuthStore((s) => s.initialize);
 
   // Initialize Supabase session once on mount
-  useEffect(() => {
-    let unsub;
-    initialize().then((fn) => { unsub = fn; });
-    return () => unsub?.();
-  }, [initialize]);
+  useEffect(() => initialize(), [initialize]);
 
   return (
     <BrowserRouter>
@@ -53,17 +52,18 @@ export default function App() {
         position="top-right"
         toastOptions={{
           style: {
-            background: '#1A1D27',
+            background: '#202020',
             color: '#F8FAFC',
             border: '1px solid rgba(255,255,255,0.1)',
             borderRadius: '12px',
             fontSize: '14px',
           },
-          success: { iconTheme: { primary: '#10B981', secondary: '#1A1D27' } },
-          error:   { iconTheme: { primary: '#EF4444', secondary: '#1A1D27' } },
+          success: { iconTheme: { primary: '#10B981', secondary: '#202020' } },
+          error:   { iconTheme: { primary: '#EF4444', secondary: '#202020' } },
         }}
       />
 
+      <Suspense fallback={<div role="status" className="p-6">Loading page…</div>}>
       <Routes>
         {/* Public routes */}
         <Route path="/login"          element={<LoginPage />} />
@@ -89,7 +89,6 @@ export default function App() {
             <Route path="/adjustments/new" element={<AdjustmentForm />} />
             <Route path="/adjustments/:id" element={<AdjustmentDetail />} />
             
-            <Route path="/ledger"      element={<LedgerPage />} />
             <Route path="/profile"     element={<ProfilePage />} />
           </Route>
         </Route>
@@ -99,6 +98,9 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route path="/products/new" element={<ProductFormPage />} />
             <Route path="/products/:id/edit" element={<ProductFormPage />} />
+            <Route path="/ledger" element={<LedgerPage />} />
+            <Route path="/staff" element={<StaffPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Route>
@@ -107,6 +109,7 @@ export default function App() {
         <Route path="/"  element={<Navigate to="/dashboard" replace />} />
         <Route path="*"  element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

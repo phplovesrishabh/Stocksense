@@ -1,4 +1,4 @@
-const { supabaseAdmin: supabase } = require('../config/supabase');
+const { teamDb: supabase } = require('../config/supabase');
 const AuditLog = require('../models/AuditLog');
 
 // @desc    Get all warehouses

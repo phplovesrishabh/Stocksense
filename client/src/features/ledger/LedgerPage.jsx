@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { Download, Search, Filter, Loader2, BookOpen, Activity } from 'lucide-react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { activityText, documentRef, timeLabel } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
+import { Download, Search, BookOpen, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PageHeader from '../../components/layout/PageHeader';
 import Badge from '../../components/ui/Badge';
@@ -11,31 +14,42 @@ export default function LedgerPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    fetchLogs();
-  }, []);
-
-  useRealtimeSync(['receipts', 'deliveries', 'adjustments'], () => {
-    fetchLogs();
-  });
-
-  const fetchLogs = async () => {
-    setLoading(true);
+  const [params] = useSearchParams();
+  const productId = params.get('product_id');
+  const [error, setError] = useState('');
+  const load = useCallback(async (signal) => {
     try {
-      const res = await api.get('/ledger');
-      setLogs(res.data.data || []);
+      const rows = [];
+      for (let batch = 0; ; batch++) {
+        const { data } = await api.get('/ledger', { signal, params: { batch, product_id: productId || undefined } });
+        rows.push(...data.data);
+        if (!data.more) break;
+      }
+      setLogs(rows.sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp)));
+      setError('');
     } catch (err) {
-      console.error(err);
+      if (signal.aborted) return;
+      setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [productId]);
 
-  const filteredLogs = logs.filter(log => 
-    log.actionType.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    log.performedBy?.email?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const fetchLogs = usePageLoad(load);
+  useRealtimeSync(['receipts', 'deliveries', 'adjustments'], fetchLogs, 15000);
 
+  const filteredLogs = logs.filter(log => [activityText(log), log.actionType, log.performedBy?.email,
+    log.movement?.warehouse, log.details?.receiptId, log.details?.deliveryId, log.details?.adjustmentId]
+    .some(value => value?.toLowerCase().includes(searchTerm.trim().toLowerCase())));
+  function exportCsv() {
+    const rows = [['Date','Action','User','Reference','Warehouse','Details'], ...filteredLogs.map(log =>
+      [timeLabel(log.timestamp), log.actionType, log.performedBy?.email, documentRef(log.details)?.label, log.movement?.warehouse, activityText(log)])];
+    const escape = value => '"' + String(value ?? '').replace(/^[=+@\-\t\r]/, match => "'" + match).replaceAll('"','""') + '"';
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(row => row.map(escape).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'stocksense-ledger.csv'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  if (error) return <div role="alert">{error} <button onClick={fetchLogs}>Retry</button></div>;
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader 
@@ -43,14 +57,12 @@ export default function LedgerPage() {
         subtitle="Immutable history of all inventory movements and system changes"
         action={
           <button 
-            disabled
-            className="flex items-center gap-2 glass-button px-5 py-2.5 rounded-xl font-medium opacity-70 cursor-not-allowed group relative"
+            onClick={exportCsv} disabled={!filteredLogs.length}
+            className="flex items-center gap-2 glass-button px-5 py-2.5 rounded-xl font-medium disabled:opacity-50 group relative"
           >
             <Download className="w-4 h-4" />
             Export CSV
-            <span className="absolute -bottom-10 left-1/2 -translate-x-1/2 bg-background-dark text-text-muted text-xs px-3 py-1.5 rounded-lg border border-white/10 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-lg">
-              Coming soon
-            </span>
+
           </button>
         }
       />
@@ -66,7 +78,7 @@ export default function LedgerPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-brand-primary transition-colors" />
             <input
               type="text"
-              placeholder="Search action or user email..."
+              placeholder="Search SKU, product, reference, action or email"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               className="w-full glass-input pl-12 pr-4 py-3 outline-none"
@@ -134,7 +146,7 @@ export default function LedgerPage() {
                         className="bg-white/5 hover:bg-white/10 transition-colors group"
                       >
                         <td className="px-6 py-4 text-text-secondary font-mono text-xs rounded-l-xl">
-                          {new Date(log.timestamp).toLocaleString()}
+                          {timeLabel(log.timestamp)}
                         </td>
                         <td className="px-6 py-4">
                           <Badge status={log.actionType} />
@@ -145,7 +157,7 @@ export default function LedgerPage() {
                         </td>
                         <td className="px-6 py-4 text-text-secondary font-mono text-xs whitespace-pre-wrap truncate max-w-sm rounded-r-xl">
                           <div className="bg-black/20 p-2 rounded border border-white/5 overflow-hidden text-ellipsis group-hover:border-white/10 transition-colors">
-                            {JSON.stringify(log.details)}
+                            {activityText(log)} {documentRef(log.details) && <Link className="underline" to={documentRef(log.details).path}>{documentRef(log.details).label}</Link>}<details><summary>Raw details</summary><pre>{JSON.stringify(log.details, null, 2)}</pre></details>
                           </div>
                         </td>
                       </motion.tr>

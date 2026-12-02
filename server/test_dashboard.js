@@ -1,16 +1,7 @@
 async function testDashboard() {
   try {
-    const loginRes = await fetch('http://localhost:3001/api/v1/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'manager@demo.com',
-        password: 'Password@1234'
-      })
-    });
-    const loginData = await loginRes.json();
-    console.log("LoginData:", loginData);
-    const token = loginData.token;
+    const token = process.env.STOCKSENSE_ACCESS_TOKEN;
+    if (!token) throw new Error('Set STOCKSENSE_ACCESS_TOKEN to a valid test session.');
     
     const dashRes = await fetch('http://localhost:3001/api/v1/dashboard', {
       headers: { Authorization: `Bearer ${token}` }

@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { dateLabel } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Filter, Eye, Inbox } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,36 +10,37 @@ import api from '../../lib/api';
 import useRealtimeSync from '../../hooks/useRealtimeSync';
 
 export default function ReceiptsList() {
-  const [receipts, setReceipts] = useState([]);
+  const [records, setReceipts] = useState([]);
+  const [loadError, setLoadError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
-  
+
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLowerCase();
+  const receipts = records.filter(row => [row.id, row.supplier_name].some(value => value?.toLowerCase().includes(term)));
   const statusFilter = searchParams.get('status') || '';
 
-  useEffect(() => {
-    fetchReceipts();
-  }, [statusFilter]);
-
-  useRealtimeSync(['receipts'], () => {
-    fetchReceipts();
-  });
-
-  const fetchReceipts = async () => {
-    setLoading(true);
+  const load = useCallback(async (signal) => {
     try {
       let endpoint = '/receipts';
       if (statusFilter) {
         endpoint += `?status=${statusFilter}`;
       }
-      
-      const res = await api.get(endpoint).catch(() => ({ data: { data: [] } }));
+
+      const res = await api.get(endpoint, { signal });
+      setLoadError(null);
       setReceipts(res.data.data || []);
     } catch (err) {
+      if (signal.aborted) return;
+      setLoadError(err.message);
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [statusFilter]);
+
+  const fetchReceipts = usePageLoad(load);
+  useRealtimeSync(['receipts'], fetchReceipts);
 
   const handleFilter = (e) => {
     const val = e.target.value;
@@ -49,6 +52,8 @@ export default function ReceiptsList() {
     setSearchParams(searchParams);
   };
 
+  if (loadError) return <div role="alert" className="p-6">{loadError} <button onClick={fetchReceipts}>Retry</button></div>;
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader 
@@ -57,7 +62,7 @@ export default function ReceiptsList() {
         action={
           <Link 
             to="/receipts/new" 
-            className="flex items-center gap-2 bg-gradient-to-r from-brand-primary to-brand-secondary hover:from-brand-primary/90 hover:to-brand-secondary/90 text-white px-5 py-2.5 rounded-xl font-medium transition-all shadow-lg shadow-brand-primary/25 hover:shadow-brand-primary/40"
+            className="flex items-center gap-2 board-primary   text-white px-5 py-2.5 rounded-xl font-medium transition-all shadow-lg  "
           >
             <Plus className="w-4 h-4" />
             Create Receipt
@@ -76,11 +81,11 @@ export default function ReceiptsList() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-brand-primary transition-colors" />
             <input 
               type="text"
-              placeholder="Search receipts..."
+              value={search} onChange={e => setSearch(e.target.value)} aria-label="Search receipts" placeholder="Search by supplier or reference"
               className="w-full glass-input pl-12 pr-4 py-3 outline-none"
             />
           </div>
-          
+
           <div className="relative w-full sm:w-56 group">
             <Filter className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-brand-primary transition-colors" />
             <select
@@ -89,6 +94,7 @@ export default function ReceiptsList() {
               className="w-full glass-input pl-12 pr-10 py-3 outline-none appearance-none cursor-pointer"
             >
               <option value="" className="bg-background-dark text-white">All Statuses</option>
+              <option value="pending">Pending (draft, waiting, ready)</option>
               <option value="draft" className="bg-background-dark text-white">Draft</option>
               <option value="waiting" className="bg-background-dark text-white">Waiting</option>
               <option value="ready" className="bg-background-dark text-white">Ready</option>
@@ -160,7 +166,7 @@ export default function ReceiptsList() {
                       >
                         <td className="px-6 py-4 rounded-l-xl">
                           <div className="font-medium font-mono text-white group-hover:text-brand-primary transition-colors">{receipt.id.slice(0,8).toUpperCase()}</div>
-                          <div className="text-xs text-text-secondary mt-1">{new Date(receipt.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</div>
+                          <div className="text-xs text-text-secondary mt-1">{dateLabel(receipt.created_at)}</div>
                         </td>
                         <td className="px-6 py-4 text-white">
                           <span className="px-2.5 py-1 bg-white/10 rounded-lg text-sm font-medium border border-white/5 group-hover:border-white/20 transition-colors">
@@ -177,7 +183,7 @@ export default function ReceiptsList() {
                           <Badge status={receipt.status} />
                         </td>
                         <td className="px-6 py-4 text-right rounded-r-xl">
-                          <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex items-center justify-end gap-2 opacity-100 transition-opacity">
                             <Link
                               to={`/receipts/${receipt.id}`}
                               className="p-2 text-text-muted hover:text-white glass-button"

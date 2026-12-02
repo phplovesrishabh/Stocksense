@@ -1,7 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import InventoryConfirmation from '../../components/ui/InventoryConfirmation';
+import useRealtimeSync from '../../hooks/useRealtimeSync';
+import { dateLabel, quantity } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle, Clock, FileEdit, AlertTriangle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowLeft, CheckCircle, Clock, FileEdit } from 'lucide-react';
+import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import PageHeader from '../../components/layout/PageHeader';
 import Badge from '../../components/ui/Badge';
@@ -26,26 +30,28 @@ export default function DeliveryDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [delivery, setDelivery] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [shortage, setShortage] = useState(null);
   const [showValidateModal, setShowValidateModal] = useState(false);
 
-  useEffect(() => {
-    fetchDelivery();
+  const load = useCallback(async (signal) => {
+    try {
+      const res = await api.get(`/deliveries/${id}`, { signal });
+      if (signal.aborted) return;
+      setLoadError('');
+      setDelivery(res.data.data);
+    } catch {
+      if (signal.aborted) return;
+      setLoadError('Could not refresh delivery details.');
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
   }, [id]);
 
-  const fetchDelivery = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/deliveries/${id}`);
-      setDelivery(res.data.data);
-    } catch (err) {
-      toast.error('Failed to load delivery details');
-      navigate('/deliveries');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const fetchDelivery = usePageLoad(load);
+  useRealtimeSync(['deliveries', 'products'], fetchDelivery);
 
   const updateStatus = async (newStatus) => {
     setActionLoading(true);
@@ -61,6 +67,7 @@ export default function DeliveryDetail() {
   };
 
   const validateDelivery = async () => {
+    setShortage(null);
     setActionLoading(true);
     try {
       await api.post(`/deliveries/${id}/validate`);
@@ -68,7 +75,8 @@ export default function DeliveryDetail() {
       setShowValidateModal(false);
       fetchDelivery();
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Validation failed. Check stock availability.');
+      setShortage(err.response?.data?.shortage || null);
+      toast.error(err.message || 'Delivery validation failed.');
       setShowValidateModal(false);
     } finally {
       setActionLoading(false);
@@ -77,6 +85,8 @@ export default function DeliveryDetail() {
 
   const steps = ['draft', 'waiting', 'ready', 'done'];
   const currentStepIndex = delivery ? steps.indexOf(delivery.status) : -1;
+
+  if (loadError) return <div role="alert" className="p-6">{loadError} <button onClick={fetchDelivery}>Retry</button></div>;
 
   if (loading || !delivery) {
     return (
@@ -164,8 +174,11 @@ export default function DeliveryDetail() {
                       {delivery.delivery_items?.map((item) => (
                         <tr key={item.id} className="hover:bg-white/[0.02] transition-colors group">
                           <td className="px-6 py-4 font-mono text-text-secondary group-hover:text-brand-primary transition-colors">{item.product.sku}</td>
-                          <td className="px-6 py-4 font-medium text-white">{item.product.name}</td>
-                          <td className="px-6 py-4 text-right font-mono text-lg text-white">{item.quantity}</td>
+                          <td className="px-6 py-4 font-medium text-white">{item.product.name}
+                            {shortage && (shortage.productId === item.product_id || shortage.sku === item.product.sku) && <p role="alert" className="text-rose-400">
+                              {item.product.sku} · Requested {quantity(shortage.requested, item.product.unit_of_measure)} · Available {quantity(shortage.available, item.product.unit_of_measure)}
+                            </p>}</td>
+                          <td className="px-6 py-4 text-right font-mono text-lg text-white">{quantity(item.quantity, item.product?.unit_of_measure)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -182,7 +195,7 @@ export default function DeliveryDetail() {
                 <div className="space-y-4 text-sm">
                   <div className="flex justify-between items-center pb-2 border-b border-white/5">
                     <span className="text-text-muted">Date:</span>
-                    <span className="text-white font-medium">{new Date(delivery.created_at).toLocaleDateString()}</span>
+                    <span className="text-white font-medium">{dateLabel(delivery.created_at)}</span>
                   </div>
                   <div className="flex justify-between items-center pb-2 border-b border-white/5">
                     <span className="text-text-muted">Source Warehouse:</span>
@@ -251,50 +264,10 @@ export default function DeliveryDetail() {
         </motion.div>
       </div>
 
-      {/* Validate Confirmation Modal */}
-      <AnimatePresence>
-        {showValidateModal && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-          >
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="glass-card border border-emerald-500/20 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"
-            >
-              <div className="p-8">
-                <div className="w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center mb-6 border border-emerald-500/20 shadow-inner">
-                  <AlertTriangle className="w-8 h-8 text-emerald-500" />
-                </div>
-                <h2 className="text-2xl font-heading font-bold text-white mb-3">Validate Delivery?</h2>
-                <p className="text-text-secondary mb-8 leading-relaxed">
-                  This will deduct stock from <strong className="text-white">{delivery.warehouse?.name}</strong> for <strong className="text-emerald-400">{delivery.delivery_items?.length} items</strong>. This action cannot be easily undone.
-                </p>
-                <div className="flex gap-4">
-                  <button
-                    onClick={() => setShowValidateModal(false)}
-                    disabled={actionLoading}
-                    className="flex-1 bg-white/5 hover:bg-white/10 text-white py-3 rounded-xl transition-all border border-white/10 font-medium"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={validateDelivery}
-                    disabled={actionLoading}
-                    className="flex-1 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white py-3 rounded-xl transition-all font-medium flex justify-center items-center shadow-lg shadow-emerald-500/25"
-                  >
-                    {actionLoading ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Confirm'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {showValidateModal && delivery.status === 'ready' && <InventoryConfirmation
+        title="Validate Delivery?" description={`Stock change at ${delivery.warehouse?.name}`}
+        items={delivery.delivery_items} direction={-1} busy={actionLoading} confirmLabel="Validate Delivery"
+        onClose={() => setShowValidateModal(false)} onConfirm={validateDelivery} />}
     </div>
   );
 }

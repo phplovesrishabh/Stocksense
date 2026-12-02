@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import useRealtimeSync from '../../hooks/useRealtimeSync';
+import { dateLabel, quantity } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Check, X, Loader2, Calendar, User, Package, Building2, HelpCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
-import PageHeader from '../../components/layout/PageHeader';
 import Badge from '../../components/ui/Badge';
 import api from '../../lib/api';
 import useAuthStore from '../../store/authStore';
@@ -23,29 +25,30 @@ const itemVariants = {
 
 export default function AdjustmentDetail() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [adjustment, setAdjustment] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const { user } = useAuthStore();
   const isManager = user?.role === 'manager';
 
-  useEffect(() => {
-    fetchAdjustment();
-  }, [id]);
-
-  const fetchAdjustment = async () => {
+  const load = useCallback(async (signal) => {
     try {
-      const res = await api.get(`/adjustments/${id}`);
+      const res = await api.get(`/adjustments/${id}`, { signal });
+      if (signal.aborted) return;
+      setLoadError('');
       setAdjustment(res.data.data);
     } catch (err) {
+      if (signal.aborted) return;
       console.error(err);
-      toast.error('Failed to load adjustment details');
-      navigate('/adjustments');
+      setLoadError('Could not refresh adjustment details.');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [id]);
+
+  const fetchAdjustment = usePageLoad(load);
+  useRealtimeSync(['adjustments', 'products'], fetchAdjustment);
 
   const handleAction = async (action) => {
     if (!window.confirm(`Are you sure you want to ${action} this adjustment?`)) return;
@@ -57,11 +60,13 @@ export default function AdjustmentDetail() {
       fetchAdjustment();
     } catch (err) {
       console.error(err);
-      toast.error(err.response?.data?.error || `Failed to ${action} adjustment`);
+      toast.error(err.message || `Failed to ${action} adjustment`);
     } finally {
       setActionLoading(false);
     }
   };
+
+  if (loadError) return <div role="alert" className="p-6">{loadError} <button onClick={fetchAdjustment}>Retry</button></div>;
 
   if (loading) {
     return (
@@ -77,20 +82,20 @@ export default function AdjustmentDetail() {
     <div className="flex flex-col h-full overflow-hidden">
       <div className="px-8 py-6 border-b border-white/5 bg-background-dark/50 backdrop-blur-xl flex items-start justify-between sticky top-0 z-10">
         <div className="flex items-center gap-4">
-          <Link to="/adjustments" className="p-2 text-text-secondary hover:text-white hover:bg-white/5 rounded-xl transition-colors self-start mt-1">
+          <Link aria-label="Back to adjustments" to="/adjustments" className="p-2 text-text-secondary hover:text-white hover:bg-white/5 rounded-xl transition-colors self-start mt-1">
             <ArrowLeft className="w-6 h-6" />
           </Link>
           <div>
             <div className="flex items-center gap-3 mb-2">
               <h1 className="text-3xl font-heading font-bold text-white tracking-tight">Adjustment</h1>
               <span className="px-2.5 py-1 bg-white/5 text-text-secondary border border-white/10 rounded-md font-mono text-xs font-medium uppercase tracking-wider shadow-sm">
-                {adjustment.id.split('-')[0]}
+                {adjustment.id.slice(0,8).toUpperCase()}
               </span>
               <Badge status={adjustment.status} />
             </div>
             <p className="text-sm font-medium text-text-muted flex items-center gap-2">
               <Calendar className="w-4 h-4" />
-              <span>Submitted on {new Date(adjustment.submitted_at).toLocaleString()}</span>
+              <span>Submitted on {dateLabel(adjustment.submitted_at)}</span>
               <span className="text-white/20">|</span>
               <User className="w-4 h-4" />
               <span>By {adjustment.submitted_by_user?.full_name || 'System'}</span>
@@ -138,14 +143,14 @@ export default function AdjustmentDetail() {
             <div className="flex items-center justify-between max-w-2xl mx-auto">
               <div className="text-center">
                 <div className="text-xs text-text-muted mb-2 uppercase tracking-wider">Recorded (Before)</div>
-                <div className="text-4xl font-mono text-white/80">{adjustment.recorded_qty}</div>
+                <div className="text-4xl font-mono text-white/80">{quantity(adjustment.recorded_qty, adjustment.product?.unit_of_measure)}</div>
               </div>
               
               <div className="flex flex-col items-center flex-1 px-8">
                 <div className="h-px bg-white/20 w-full relative">
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-background-dark/80 px-4 text-lg font-mono font-bold rounded-full border border-white/10 shadow-lg backdrop-blur-md">
                     <span className={adjustment.delta > 0 ? 'text-emerald-400' : adjustment.delta < 0 ? 'text-rose-400' : 'text-text-muted'}>
-                      {adjustment.delta > 0 ? '+' : ''}{adjustment.delta}
+                      {quantity(adjustment.delta, adjustment.product?.unit_of_measure, true)}
                     </span>
                   </div>
                 </div>
@@ -153,7 +158,7 @@ export default function AdjustmentDetail() {
 
               <div className="text-center">
                 <div className="text-xs text-text-muted mb-2 uppercase tracking-wider">Physical (After)</div>
-                <div className="text-4xl font-mono text-white">{adjustment.physical_qty}</div>
+                <div className="text-4xl font-mono text-white">{quantity(adjustment.physical_qty, adjustment.product?.unit_of_measure)}</div>
               </div>
             </div>
           </motion.div>
@@ -195,7 +200,7 @@ export default function AdjustmentDetail() {
                   {adjustment.status === 'approved' ? 'Approved' : 'Rejected'}
                 </span> 
                 by {adjustment.reviewed_by_user?.full_name || 'Unknown'} 
-                on {new Date(adjustment.reviewed_at).toLocaleString()}
+                on {dateLabel(adjustment.reviewed_at)}
               </p>
             </motion.div>
           )}

@@ -1,5 +1,7 @@
+const settings = require('../services/odooSettings');
+exports.getSettings = async (_req, res) => res.json(await settings.describe());
 const { testConnection, syncProducts } = require('../services/odooService');
-const { supabaseAdmin: supabase } = require('../config/supabase');
+const { teamDb: supabase } = require('../config/supabase');
 const AuditLog = require('../models/AuditLog');
 
 // @desc    Test Odoo connection
@@ -7,7 +9,8 @@ const AuditLog = require('../models/AuditLog');
 // @access  Private (Manager only)
 exports.testConnection = async (req, res, next) => {
   try {
-    const { host, port, db, username, password } = req.body;
+    const config = await settings.resolve(req.body || {});
+    const { host, port, db, username, password } = config;
     
     const result = await testConnection(host, port, db, username, password);
     
@@ -26,7 +29,8 @@ exports.testConnection = async (req, res, next) => {
 // @access  Private (Manager only)
 exports.syncProducts = async (req, res, next) => {
   try {
-    const { host, port, db, username, password } = req.body;
+    const config = await settings.resolve(req.body || {});
+    const { host, port, db, username, password } = config;
     
     const result = await syncProducts(supabase, host, port, db, username, password);
     
@@ -34,6 +38,8 @@ exports.syncProducts = async (req, res, next) => {
       return res.status(400).json(result);
     }
     
+    await settings.save(config);
+
     // Log sync to MongoDB
     await AuditLog.create({
       actionType: 'ODOO_SYNC',

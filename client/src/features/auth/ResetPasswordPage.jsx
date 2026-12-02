@@ -82,13 +82,20 @@ export default function ResetPasswordPage() {
   /* ─── Resend OTP ───────────────────────────────────────── */
   const handleResend = async () => {
     setLoading(true);
-    await supabase.auth.resetPasswordForEmail(email.trim());
-    setLoading(false);
-    toast.success('New code sent!');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+      if (error) throw error;
+      toast.success('New code sent!');
+    } catch (error) {
+      const retry = error.retryAfter ? ` Try again in ${error.retryAfter} seconds.` : '';
+      toast.error((error.message || 'Could not resend the reset code.') + retry);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0F1117] px-4">
+    <div className="min-h-screen flex items-center justify-center board-auth px-4">
       {/* Background blobs */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-20 left-20 w-72 h-72 bg-indigo-600/15 rounded-full blur-3xl" />
@@ -96,10 +103,10 @@ export default function ResetPasswordPage() {
       </div>
 
       <div className="relative w-full max-w-md">
-        <div className="bg-[#1A1D27] border border-white/10 rounded-2xl p-8 shadow-2xl">
+        <div className="glass-card border border-white/10 rounded-2xl p-8 shadow-2xl">
           {/* Logo */}
           <div className="flex flex-col items-center mb-8">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center mb-3 shadow-lg shadow-indigo-500/30">
+            <div className="w-12 h-12 rounded-xl board-tile flex items-center justify-center mb-3 shadow-lg shadow-black/30">
               <Package className="w-6 h-6 text-white" />
             </div>
             <h1 className="text-2xl font-bold text-white tracking-tight">Reset password</h1>
@@ -138,8 +145,8 @@ export default function ResetPasswordPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
-                  className="w-full rounded-lg bg-[#0F1117] border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600
-                             focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                  className="w-full rounded-lg bg-bg-base border border-white/10 px-4 py-2.5 text-sm text-white placeholder:text-neutral-500
+                             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-transparent transition"
                 />
               </div>
 
@@ -148,10 +155,10 @@ export default function ResetPasswordPage() {
                 type="submit"
                 disabled={loading}
                 className="w-full flex items-center justify-center gap-2 rounded-lg
-                           bg-gradient-to-r from-indigo-500 to-violet-600
-                           hover:from-indigo-400 hover:to-violet-500
+                           board-primary
+
                            disabled:opacity-60 disabled:cursor-not-allowed
-                           px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25
+                           px-4 py-2.5 text-sm font-semibold text-white shadow-lg 
                            transition-all duration-200 active:scale-[0.98]"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -175,8 +182,8 @@ export default function ResetPasswordPage() {
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                   placeholder="000000"
-                  className="w-full rounded-lg bg-[#0F1117] border border-white/10 px-4 py-3 text-center text-2xl font-mono tracking-[0.5em] text-white placeholder-slate-700
-                             focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                  className="w-full rounded-lg bg-bg-base border border-white/10 px-4 py-3 text-center text-2xl font-mono tracking-[0.5em] text-white placeholder-slate-700
+                             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-transparent transition"
                 />
                 <p className="text-xs text-slate-500">Valid for 10 minutes.</p>
               </div>
@@ -186,10 +193,10 @@ export default function ResetPasswordPage() {
                 type="submit"
                 disabled={loading || otp.length < 6}
                 className="w-full flex items-center justify-center gap-2 rounded-lg
-                           bg-gradient-to-r from-indigo-500 to-violet-600
-                           hover:from-indigo-400 hover:to-violet-500
+                           board-primary
+
                            disabled:opacity-40 disabled:cursor-not-allowed
-                           px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25
+                           px-4 py-2.5 text-sm font-semibold text-white shadow-lg 
                            transition-all duration-200 active:scale-[0.98]"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -208,7 +215,7 @@ export default function ResetPasswordPage() {
                   type="button"
                   onClick={handleResend}
                   disabled={loading}
-                  className="text-indigo-400 hover:text-indigo-300 transition disabled:opacity-50"
+                  className="text-brand-primary hover:text-brand-primary transition disabled:opacity-50"
                 >
                   Resend code
                 </button>
@@ -232,8 +239,8 @@ export default function ResetPasswordPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Min. 8 characters"
-                    className="w-full rounded-lg bg-[#0F1117] border border-white/10 px-4 py-2.5 pr-11 text-sm text-white placeholder-slate-600
-                               focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                    className="w-full rounded-lg bg-bg-base border border-white/10 px-4 py-2.5 pr-11 text-sm text-white placeholder:text-neutral-500
+                               focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-transparent transition"
                   />
                   <button
                     type="button"
@@ -257,8 +264,8 @@ export default function ResetPasswordPage() {
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-lg bg-[#0F1117] border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600
-                             focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                  className="w-full rounded-lg bg-bg-base border border-white/10 px-4 py-2.5 text-sm text-white placeholder:text-neutral-500
+                             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-transparent transition"
                 />
               </div>
 
@@ -267,10 +274,10 @@ export default function ResetPasswordPage() {
                 type="submit"
                 disabled={loading}
                 className="w-full flex items-center justify-center gap-2 rounded-lg
-                           bg-gradient-to-r from-indigo-500 to-violet-600
-                           hover:from-indigo-400 hover:to-violet-500
+                           board-primary
+
                            disabled:opacity-60 disabled:cursor-not-allowed
-                           px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25
+                           px-4 py-2.5 text-sm font-semibold text-white shadow-lg 
                            transition-all duration-200 active:scale-[0.98]"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -297,7 +304,7 @@ export default function ResetPasswordPage() {
           {step !== STEPS.DONE && (
             <p className="mt-6 text-center text-sm text-slate-500">
               Remember it now?{' '}
-              <Link to="/login" className="text-indigo-400 hover:text-indigo-300 font-medium transition">
+              <Link to="/login" className="text-brand-primary hover:text-brand-primary font-medium transition">
                 Sign in
               </Link>
             </p>

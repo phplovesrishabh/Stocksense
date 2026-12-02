@@ -1,6 +1,8 @@
+const { teamId } = require('../config/teamContext');
 const mongoose = require('mongoose');
 
 const AuditLogSchema = new mongoose.Schema({
+  teamId: { type: String, index: true },
   actionType: {
     type: String,
     required: true,
@@ -19,5 +21,7 @@ const AuditLogSchema = new mongoose.Schema({
     default: Date.now,
   },
 });
+
+AuditLogSchema.pre("save", function () { if (!this.teamId) this.teamId = teamId(); });
 
 module.exports = mongoose.model('AuditLog', AuditLogSchema);

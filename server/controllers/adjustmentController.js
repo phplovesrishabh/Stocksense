@@ -1,5 +1,5 @@
-const { supabaseAdmin: supabase } = require('../config/supabase');
-const AuditLog = require('../models/AuditLog');
+const { teamDb: supabase } = require('../config/supabase');
+const { inventoryRpc, actorFor } = require('../services/inventoryService');
 
 // @desc    Get all adjustments
 // @route   GET /api/v1/adjustments
@@ -10,11 +10,12 @@ exports.getAdjustments = async (req, res, next) => {
     let query = supabase.from('adjustments').select(`
       *,
       warehouse:warehouses(name),
-      product:products(name, sku),
+      product:products(name, sku, unit_of_measure),
       submitted_by_user:user_profiles!adjustments_submitted_by_fkey(full_name),
       reviewed_by_user:user_profiles!adjustments_reviewed_by_fkey(full_name)
     `).order('submitted_at', { ascending: false });
 
+    if (req.user.role !== 'manager') query = query.eq('submitted_by', req.user.id);
     if (status) query = query.eq('status', status);
     if (warehouse_id) query = query.eq('warehouse_id', warehouse_id);
 
@@ -31,13 +32,16 @@ exports.getAdjustments = async (req, res, next) => {
 // @access  Private
 exports.getAdjustment = async (req, res, next) => {
   try {
-    const { data, error } = await supabase.from('adjustments').select(`
+    let query = supabase.from('adjustments').select(`
       *,
       warehouse:warehouses(name),
-      product:products(name, sku),
+      product:products(name, sku, unit_of_measure),
       submitted_by_user:user_profiles!adjustments_submitted_by_fkey(full_name),
       reviewed_by_user:user_profiles!adjustments_reviewed_by_fkey(full_name)
-    `).eq('id', req.params.id).single();
+    `).eq('id', req.params.id);
+    if (req.user.role !== 'manager') query = query.eq('submitted_by', req.user.id);
+    const { data, error } = await query.maybeSingle();
+    if (!error && !data) return res.status(404).json({ success: false, error: 'Adjustment not found' });
 
     if (error) throw error;
     res.status(200).json({ success: true, data });
@@ -58,14 +62,19 @@ exports.createAdjustment = async (req, res, next) => {
     }
 
     // 1. Get current stock
-    const { data: currentStock } = await supabase
+    const { data: currentStock, error: stockError } = await supabase
       .from('stock_levels')
       .select('quantity')
       .eq('product_id', product_id)
       .eq('warehouse_id', warehouse_id)
-      .single();
+      .maybeSingle();
+    if (stockError) throw stockError;
 
     const recorded_qty = currentStock ? currentStock.quantity : 0;
+
+    if (req.body.recorded_qty !== undefined && req.body.recorded_qty !== recorded_qty) {
+      return res.status(409).json({ success: false, error: 'Stock changed since the count. Refresh and recount.' });
+    }
 
     // 2. Insert pending adjustment record
     const { data: adjustment, error: adjustmentError } = await supabase
@@ -95,56 +104,8 @@ exports.createAdjustment = async (req, res, next) => {
 // @access  Private (Manager only)
 exports.approveAdjustment = async (req, res, next) => {
   try {
-    const { data: adj, error: fetchErr } = await supabase
-      .from('adjustments')
-      .select('*')
-      .eq('id', req.params.id)
-      .single();
-
-    if (fetchErr || !adj) return res.status(404).json({ success: false, error: 'Adjustment not found' });
-    if (adj.status !== 'pending_approval') return res.status(400).json({ success: false, error: 'Adjustment is not pending' });
-
-    // 1. Upsert stock level
-    const { data: currentStock } = await supabase
-      .from('stock_levels')
-      .select('id')
-      .eq('product_id', adj.product_id)
-      .eq('warehouse_id', adj.warehouse_id)
-      .single();
-
-    if (currentStock) {
-      await supabase.from('stock_levels').update({ quantity: adj.physical_qty, updated_at: new Date() }).eq('id', currentStock.id);
-    } else {
-      await supabase.from('stock_levels').insert([{ product_id: adj.product_id, warehouse_id: adj.warehouse_id, quantity: adj.physical_qty }]);
-    }
-
-    // 2. Update adjustment status
-    const { data: updatedAdj, error: updErr } = await supabase
-      .from('adjustments')
-      .update({ status: 'approved', reviewed_by: req.user.id, reviewed_at: new Date() })
-      .eq('id', adj.id)
-      .select()
-      .single();
-
-    if (updErr) throw updErr;
-
-    // 3. Log to MongoDB
-    await AuditLog.create({
-      actionType: 'STOCK_ADJUSTMENT_APPROVED',
-      performedBy: {
-        userId: req.user.id,
-        email: req.user.email,
-        role: req.user.role,
-      },
-      details: {
-        adjustmentId: adj.id,
-        warehouseId: adj.warehouse_id,
-        productId: adj.product_id,
-        delta: adj.physical_qty - adj.recorded_qty
-      }
-    });
-
-    res.status(200).json({ success: true, data: updatedAdj });
+    const data = await inventoryRpc('approve_stock_count', { doc_id: req.params.id, actor: actorFor(req.user) });
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }
@@ -168,6 +129,7 @@ exports.rejectAdjustment = async (req, res, next) => {
       .from('adjustments')
       .update({ status: 'rejected', reviewed_by: req.user.id, reviewed_at: new Date() })
       .eq('id', adj.id)
+      .eq('status', 'pending_approval')
       .select()
       .single();
 

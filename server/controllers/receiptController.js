@@ -1,5 +1,5 @@
-const { supabaseAdmin: supabase } = require('../config/supabase');
-const AuditLog = require('../models/AuditLog');
+const { teamDb: supabase } = require('../config/supabase');
+const { inventoryRpc, actorFor } = require('../services/inventoryService');
 
 // @desc    Get all receipts
 // @route   GET /api/v1/receipts
@@ -15,7 +15,8 @@ exports.getReceipts = async (req, res, next) => {
       receipt_items(count)
     `).order('created_at', { ascending: false });
 
-    if (status) query = query.eq('status', status);
+    if (status === 'pending') query = query.in('status', ['draft','waiting','ready']);
+    else if (status) query = query.eq('status', status);
     if (warehouse_id) query = query.eq('warehouse_id', warehouse_id);
 
     const { data, error } = await query;
@@ -66,25 +67,9 @@ exports.createReceipt = async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'Warehouse ID, Supplier, and items are required.' });
     }
 
-    // 1. Insert the receipt record
-    const { data: receipt, error: receiptError } = await supabase
-      .from('receipts')
-      .insert([{ warehouse_id, supplier_name, status: 'draft', created_by: req.user.id }])
-      .select()
-      .single();
-
-    if (receiptError) throw receiptError;
-
-    // 2. Insert receipt items
-    const itemsToInsert = items.map(item => ({
-      receipt_id: receipt.id,
-      product_id: item.product_id,
-      quantity: item.quantity
-    }));
-
-    const { error: itemsError } = await supabase.from('receipt_items').insert(itemsToInsert);
-    if (itemsError) throw itemsError;
-
+    const receipt = await inventoryRpc('create_inventory_document', {
+      kind: 'receipt', warehouse: warehouse_id, reference: supplier_name, lines: items, actor: actorFor(req.user)
+    });
     res.status(201).json({ success: true, data: receipt });
   } catch (error) {
     next(error);
@@ -106,11 +91,12 @@ exports.updateReceiptStatus = async (req, res, next) => {
       .from('receipts')
       .update({ status })
       .eq('id', req.params.id)
-      .neq('status', 'done') // cannot revert if done
+      .in('status', { draft: ['draft', 'waiting', 'ready'], waiting: ['draft', 'waiting'], ready: ['waiting', 'ready'], cancelled: ['draft', 'waiting', 'ready', 'cancelled'] }[status])
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) return res.status(409).json({ success: false, error: 'Document status has changed. Refresh and try again.' });
     res.status(200).json({ success: true, data });
   } catch (error) {
     next(error);
@@ -122,60 +108,10 @@ exports.updateReceiptStatus = async (req, res, next) => {
 // @access  Private
 exports.validateReceipt = async (req, res, next) => {
   try {
-    // 1. Get receipt and check status
-    const { data: receipt, error: receiptError } = await supabase
-      .from('receipts')
-      .select('*, receipt_items(*, product:products(name, sku))')
-      .eq('id', req.params.id)
-      .single();
-
-    if (receiptError) throw receiptError;
-    if (!receipt) return res.status(404).json({ success: false, error: 'Receipt not found' });
-    if (receipt.status !== 'ready') return res.status(400).json({ success: false, error: 'Receipt must be in ready status to validate.' });
-
-    // 2. Process stock changes using RPC if possible. We will use the increment_stock RPC.
-    for (let item of receipt.receipt_items) {
-      const { data: stock } = await supabase.from('stock_levels').select('*').eq('product_id', item.product_id).eq('warehouse_id', receipt.warehouse_id).maybeSingle();
-      if (stock) {
-        const { error: stockError } = await supabase.from('stock_levels').update({ quantity: stock.quantity + item.quantity }).eq('id', stock.id);
-        if (stockError) throw stockError;
-      } else {
-        const { error: stockError } = await supabase.from('stock_levels').insert([{ product_id: item.product_id, warehouse_id: receipt.warehouse_id, quantity: item.quantity }]);
-        if (stockError) throw stockError;
-      }
-    }
-
-    // 3. Update receipt status to done
-    const { data: updatedReceipt, error: updateError } = await supabase
-      .from('receipts')
-      .update({ status: 'done', validated_at: new Date(), validated_by: req.user.id })
-      .eq('id', receipt.id)
-      .select()
-      .single();
-
-    if (updateError) throw updateError;
-
-    // 4. Log to MongoDB Ledger
-    const ledgerEntries = receipt.receipt_items.map(item => ({
-      actionType: 'STOCK_RECEIPT',
-      performedBy: {
-        userId: req.user.id,
-        email:  req.user.email || 'unknown',
-        role:   req.user.role,
-      },
-      details: {
-        receiptId: receipt.id,
-        warehouseId: receipt.warehouse_id,
-        supplierName: receipt.supplier_name,
-        productId: item.product_id,
-        productSku: item.product.sku,
-        productName: item.product.name,
-        quantityDelta: item.quantity
-      }
-    }));
-    await AuditLog.insertMany(ledgerEntries);
-
-    res.status(200).json({ success: true, data: updatedReceipt });
+    const data = await inventoryRpc('validate_inventory_document', {
+      kind: 'receipt', doc_id: req.params.id, actor: actorFor(req.user)
+    });
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

@@ -1,31 +1,23 @@
-const cron = require('node-cron');
-const { supabaseAdmin: supabase } = require('../config/supabase');
+const { teams } = require('../config/teamContext');
+const settings = require('./odooSettings');
+const { teamDb: supabase } = require('../config/supabase');
 const { syncProducts } = require('./odooService');
 const AuditLog = require('../models/AuditLog');
 
-// Store active cron tasks
-const tasks = [];
+const intervalMs = 5 * 60 * 1000;
+let timer;
 
 /**
  * Initializes all background automated jobs.
  */
 function initCronJobs() {
-  console.log('[Cron] Initializing automated background jobs...');
+  if (timer) return;
 
-  // 1. Odoo Auto-Sync - Runs every 5 minutes
-  // This satisfies the requirement: "automate to when I change one thing it consider that change and puts on the right place"
-  const odooSyncTask = cron.schedule('*/5 * * * *', async () => {
-    console.log('[Cron] Executing Scheduled Odoo Sync...');
+  async function syncTeam() {
     try {
-      // Use credentials from Environment variables for background syncing
-      const host = process.env.ODOO_HOST;
-      const port = process.env.ODOO_PORT || 8069;
-      const db = process.env.ODOO_DB;
-      const username = process.env.ODOO_USER;
-      const password = process.env.ODOO_PASSWORD;
+      const { host, port, db, username, password } = await settings.resolve();
 
       if (!host || !db || !username || !password) {
-        console.log('[Cron] Odoo credentials missing in .env. Skipping automated sync.');
         return;
       }
 
@@ -54,9 +46,25 @@ function initCronJobs() {
     } catch (error) {
       console.error('[Cron] Unexpected error during automated Odoo Sync:', error);
     }
-  });
+  }
+  function scheduleNext() {
+    const delay = intervalMs - (Date.now() % intervalMs);
+    timer = setTimeout(run, delay);
+    timer.unref();
+  }
 
-  tasks.push(odooSyncTask);
+  async function run() {
+    try {
+      for (const team of await settings.configuredTeams()) await teams.run(team, syncTeam);
+    } catch (error) {
+      console.error('[Cron] Could not run scheduled Odoo sync:', error);
+    } finally {
+      // After sleep or a slow sync, resume at the next future five-minute boundary.
+      scheduleNext();
+    }
+  }
+
+  scheduleNext();
   console.log('[Cron] Odoo Auto-Sync scheduled (every 5 minutes).');
 }
 

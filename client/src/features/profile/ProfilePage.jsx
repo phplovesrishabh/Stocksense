@@ -1,30 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import { Camera, Loader2, User, Save, UploadCloud } from 'lucide-react';
+import React, { useState } from 'react';
+import { Camera, Loader2, User, Save } from 'lucide-react';
 import { motion } from 'framer-motion';
 import useAuthStore from '../../store/authStore';
 import { supabase } from '../../lib/supabase';
 
 export default function ProfilePage() {
-  const { user, initialize } = useAuthStore();
-  
+  const { user } = useAuthStore();
+
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  useEffect(() => {
-    if (user) {
-      setFullName(user.fullName || '');
-      setAvatarUrl(user.avatarUrl || '');
-    }
-  }, [user]);
 
   const handleAvatarUpload = async (event) => {
     try {
       setUploading(true);
       setMessage({ type: '', text: '' });
-      
+
       const file = event.target.files[0];
       if (!file) return;
 
@@ -71,11 +65,10 @@ export default function ProfilePage() {
       if (profileError) throw profileError;
 
       setMessage({ type: 'success', text: 'Profile updated successfully!' });
-      
+
       // Refresh global state
-      if (initialize) {
-        await initialize();
-      }
+      useAuthStore.setState(state => state.user?.id === user.id
+        ? { user: { ...state.user, fullName, avatarUrl } } : state);
     } catch (error) {
       setMessage({ type: 'error', text: error.message || 'Error updating profile.' });
     } finally {
@@ -110,6 +103,7 @@ export default function ProfilePage() {
           </div>
         )}
 
+        <div className="glass-card p-5 mb-5">Your four-digit team code <strong className="ml-3 font-mono">{user?.memberCode}</strong></div>
         <form onSubmit={handleSave} className="space-y-8">
           {/* Avatar Section */}
           <div className="flex items-center gap-8">
@@ -134,7 +128,7 @@ export default function ProfilePage() {
                 />
               </label>
             </div>
-            
+
             <div>
               <h3 className="font-heading font-semibold text-lg text-white">Profile Photo</h3>
               <p className="text-sm text-text-secondary mt-1">JPG, GIF or PNG. Max size 5MB.</p>
@@ -192,7 +186,7 @@ export default function ProfilePage() {
             <button
               type="submit"
               disabled={saving || uploading}
-              className="flex items-center justify-center gap-2 bg-gradient-to-r from-brand-primary to-brand-secondary hover:from-brand-primary/90 hover:to-brand-secondary/90 text-white px-8 py-3 rounded-xl font-medium transition-all shadow-lg shadow-brand-primary/25 hover:shadow-brand-primary/40 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 board-primary   text-white px-8 py-3 rounded-xl font-medium transition-all shadow-lg   disabled:opacity-50"
             >
               {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
               Save Changes

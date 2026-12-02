@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { unitLabel } from '../../lib/inventoryFormat';
+import usePageLoad from '../../hooks/usePageLoad';
+import React, { useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Filter, Eye, Edit2, Package } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -11,33 +13,26 @@ import useAuthStore from '../../store/authStore';
 
 export default function ProductsListPage() {
   const [products, setProducts] = useState([]);
+  const [loadError, setLoadError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
-  
+
   const { user } = useAuthStore();
   const isManager = user?.role === 'manager';
 
   const searchQuery = searchParams.get('q') || '';
   const filterStock = searchParams.get('filter') || 'all';
 
-  useEffect(() => {
-    fetchProducts();
-  }, [searchQuery, filterStock]);
-
-  useRealtimeSync(['products', 'stock_levels'], () => {
-    fetchProducts();
-  });
-
-  const fetchProducts = async () => {
-    setLoading(true);
+  const load = useCallback(async (signal) => {
     try {
       // In a real implementation, you'd pass filters to backend
       let endpoint = '/products';
       if (searchQuery) {
         endpoint = `/products/search?q=${encodeURIComponent(searchQuery)}`;
       }
-      
-      const res = await api.get(endpoint).catch(() => ({ data: { data: [] } }));
+
+      const res = await api.get(endpoint, { signal });
+      setLoadError(null);
       let fetched = res.data.data || [];
 
       // Client-side stock filtering (if backend doesn't support it directly)
@@ -53,11 +48,16 @@ export default function ProductsListPage() {
 
       setProducts(fetched);
     } catch (err) {
+      if (signal.aborted) return;
+      setLoadError(err.message);
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [searchQuery, filterStock]);
+
+  const fetchProducts = usePageLoad(load);
+  useRealtimeSync(['products', 'stock_levels'], fetchProducts);
 
   const handleSearch = (e) => {
     const val = e.target.value;
@@ -90,6 +90,8 @@ export default function ProductsListPage() {
     return product.stock_levels?.reduce((acc, curr) => acc + curr.quantity, 0) || 0;
   };
 
+  if (loadError) return <div role="alert" className="p-6">{loadError} <button onClick={fetchProducts}>Retry</button></div>;
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader 
@@ -99,7 +101,7 @@ export default function ProductsListPage() {
           isManager && (
             <Link 
               to="/products/new" 
-              className="flex items-center gap-2 bg-gradient-to-r from-brand-primary to-brand-secondary hover:from-brand-primary/90 hover:to-brand-secondary/90 text-white px-5 py-2.5 rounded-xl font-medium transition-all shadow-lg shadow-brand-primary/25 hover:shadow-brand-primary/40"
+              className="flex items-center gap-2 board-primary   text-white px-5 py-2.5 rounded-xl font-medium transition-all shadow-lg  "
             >
               <Plus className="w-4 h-4" />
               Add Product
@@ -126,7 +128,7 @@ export default function ProductsListPage() {
               className="w-full glass-input pl-12 pr-4 py-3 outline-none"
             />
           </div>
-          
+
           <div className="relative w-full sm:w-56 group">
             <Filter className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-brand-primary transition-colors" />
             <select
@@ -215,7 +217,7 @@ export default function ProductsListPage() {
                         <td className="px-6 py-4">
                           <div className="flex items-baseline gap-1.5">
                             <span className="font-semibold text-white text-base">{getTotalStock(product)}</span>
-                            <span className="text-xs text-text-muted uppercase font-medium tracking-wider">{product.unit_of_measure}</span>
+                            <span className="text-xs text-text-muted font-medium">{unitLabel(product.unit_of_measure, getTotalStock(product))}</span>
                           </div>
                           {product.reorder_threshold > 0 && (
                             <div className="text-[11px] text-text-muted mt-1 font-medium bg-black/20 inline-block px-1.5 py-0.5 rounded">
@@ -258,4 +260,3 @@ export default function ProductsListPage() {
     </div>
   );
 }
-

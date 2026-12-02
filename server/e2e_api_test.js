@@ -1,12 +1,4 @@
 require('dotenv').config();
-const { createClient } = require('@supabase/supabase-js');
-
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY; // Use service role for testing to bypass email confirm if needed, or anon key. Wait, anon key is standard for login.
-const SUPABASE_ANON_KEY = process.env.SUPABASE_URL ? process.env.SUPABASE_SERVICE_ROLE_KEY : ''; // Just fallback
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-
 const BASE_URL = 'http://localhost:3001/api/v1';
 
 async function fetchJSON(endpoint, options = {}) {
@@ -25,53 +17,9 @@ async function run() {
   try {
     console.log('--- STARTING E2E API TESTS ---');
 
-    // 1. Auth via Supabase
-    console.log('1. Testing Auth...');
-    
-    // First try to sign in
-    let { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-      email: 'manager@demo.com',
-      password: 'Password123!'
-    });
-
-    if (authError || !authData.session) {
-      console.log('Login failed, attempting to create user via admin api...');
-      // Use admin API to create auto-confirmed user
-      const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
-        email: 'manager@demo.com',
-        password: 'Password123!',
-        email_confirm: true,
-        user_metadata: { full_name: 'Manager User' }
-      });
-      
-      if (createError && !createError.message.includes('already exists')) {
-        console.error('Failed to create user:', createError);
-        return;
-      }
-      
-      // Try login again
-      const retryAuth = await supabase.auth.signInWithPassword({
-        email: 'manager@demo.com',
-        password: 'Password123!'
-      });
-      authData = retryAuth.data;
-      authError = retryAuth.error;
-    }
-    
-    if (authError || !authData.session) {
-      console.error('Could not authenticate:', authError);
-      return;
-    }
-
-    const token = authData.session.access_token;
-    console.log('✅ Auth successful. Token acquired.');
-    
-    const headers = { 'Authorization': `Bearer ${token}` };
-
-    // 1b. Assign Manager Role via our API is tricky if we aren't already a manager, but let's assume triggers handled it or we can just proceed.
-    // Wait, the trigger defaults to 'staff'. Let's set it to manager directly in DB.
-    await supabase.from('user_profiles').update({ role: 'manager' }).eq('id', authData.user.id);
-    console.log('✅ User role set to manager.');
+    const token = process.env.STOCKSENSE_ACCESS_TOKEN;
+    if (!token) throw new Error('Set STOCKSENSE_ACCESS_TOKEN to a test manager session.');
+    const headers = { Authorization: 'Bearer ' + token };
 
     // 2. Create Warehouse
     console.log('2. Creating Warehouse...');

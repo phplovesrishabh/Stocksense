@@ -1,5 +1,7 @@
 require('dotenv').config();
-const { supabaseAdmin: supabase } = require('./config/supabase');
+const { teams } = require('./config/teamContext');
+const demoTeam = '00000000-0000-4000-8000-000000000002';
+const { supabaseAdmin, teamDb: supabase } = require('./config/supabase');
 const mongoose = require('mongoose');
 const AuditLog = require('./models/AuditLog');
 
@@ -14,23 +16,26 @@ async function seedData() {
     // 1. Create Users
     console.log('Creating Users...');
     const users = [
-      { email: 'manager@demo.com', password: 'Password@1234', role: 'manager', full_name: 'Jane Manager' },
-      { email: 'staff@demo.com', password: 'Password@1234', role: 'staff', full_name: 'Bob Staff' }
+      { email: 'manager@demo.com', password: process.env.SEED_MANAGER_PASSWORD, role: 'manager', full_name: 'Jane Manager' },
+      { email: 'staff@demo.com', password: process.env.SEED_STAFF_PASSWORD, role: 'staff', full_name: 'Bob Staff' }
     ];
 
+    if (users.some(u => !u.password)) throw new Error('Set SEED_MANAGER_PASSWORD and SEED_STAFF_PASSWORD.');
     const createdUsers = {};
     for (const u of users) {
       // Create auth user
-      const { data: authData, error: authErr } = await supabase.auth.admin.createUser({
+      const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
         email: u.email,
         password: u.password,
         email_confirm: true,
-        user_metadata: { role: u.role, full_name: u.full_name }
+        user_metadata: { full_name: u.full_name }
       });
 
       if (authErr && !authErr.message.includes('already registered')) {
         console.error(`Failed to create ${u.email}:`, authErr);
       } else if (authData?.user) {
+        const { error } = await supabaseAdmin.from('user_profiles').update({ role: u.role, membership:'active', team_id:demoTeam, member_code:u.role === 'manager' ? '0001' : '0002' }).eq('id', authData.user.id);
+        if (error) throw error;
         createdUsers[u.role] = authData.user;
       } else {
         const { data: profile } = await supabase.from('user_profiles').select('id, role').eq('role', u.role).limit(1).single();
@@ -57,15 +62,15 @@ async function seedData() {
 
     // Clean existing data first
     console.log('Cleaning existing demo data...');
-    await supabase.from('adjustments').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('receipt_items').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('delivery_items').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('receipts').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('deliveries').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('stock_levels').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('products').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('warehouses').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await AuditLog.deleteMany({});
+    await supabase.from('adjustments').delete();
+    await supabase.from('receipt_items').delete();
+    await supabase.from('delivery_items').delete();
+    await supabase.from('receipts').delete();
+    await supabase.from('deliveries').delete();
+    await supabase.from('stock_levels').delete();
+    await supabase.from('products').delete();
+    await supabase.from('warehouses').delete();
+    await AuditLog.deleteMany({teamId:demoTeam});
 
     // 2. Create Warehouses
     console.log('Creating Warehouses...');
@@ -194,4 +199,4 @@ async function seedData() {
   }
 }
 
-seedData();
+teams.run(demoTeam,seedData);

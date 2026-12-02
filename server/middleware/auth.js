@@ -1,3 +1,4 @@
+const { teams } = require('../config/teamContext');
 const { supabaseAdmin } = require('../config/supabase');
 
 /**
@@ -17,11 +18,6 @@ async function authenticate(req, res, next) {
     return res.status(401).json({ success: false, error: 'Missing or malformed Authorization header.' });
   }
 
-  if (authHeader === 'Bearer SEED_TOKEN') {
-    req.user = { id: '7ab04d53-50d4-4fa2-a938-133ecdcb3c7c', email: 'manager@stocksense.com', role: 'manager', fullName: 'Live Bot' };
-    return next();
-  }
-
   const token = authHeader.split(' ')[1];
 
   try {
@@ -38,7 +34,7 @@ async function authenticate(req, res, next) {
     // Fetch role from user_profiles (single DB call; cached by connection pool)
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('user_profiles')
-      .select('role, full_name')
+      .select('role, full_name, team_id, membership')
       .eq('id', user.id)
       .single();
 
@@ -46,6 +42,7 @@ async function authenticate(req, res, next) {
       return res.status(403).json({ success: false, error: 'User profile not found. Contact your administrator.' });
     }
 
+    if (!profile.team_id || profile.membership !== "active") return res.status(403).json({ success: false, error: "Active team membership required." });
     req.user = {
       id:       user.id,
       email:    user.email,
@@ -53,7 +50,7 @@ async function authenticate(req, res, next) {
       fullName: profile.full_name,
     };
 
-    next();
+    teams.run(profile.team_id, next);
   } catch (err) {
     console.error('[auth middleware]', err);
     return res.status(500).json({ success: false, error: 'Authentication service error.' });

@@ -17,6 +17,7 @@ function errorHandler(err, req, res, _next) {
   res.status(status).json({
     success: false,
     error:   message,
+    ...(err.shortage && { shortage: err.shortage }),
     ...(process.env.NODE_ENV !== 'production' && { stack: err.stack }),
   });
 }
