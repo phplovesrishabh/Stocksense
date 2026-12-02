@@ -1324,4 +1324,4 @@ Used on:
 
 ---
 
-*StockSense UI/UX Document v1.0 — Derived from PRD v1.0 + SAD v1.0 — Odoo Hackathon 2026*
+*StockSense UI/UX Document v1.0 — Derived from PRD v1.0 + SAD v1.0*

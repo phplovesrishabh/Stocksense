@@ -35,7 +35,7 @@ StockSense is a **real-time Inventory Management System** for mid-size businesse
 - Enforce **role-based access control** (Manager vs. Staff)
 - Maintain a **tamper-proof audit trail** for every stock movement
 - Integrate with **Odoo ERP** as a first-class external system
-- Stay **practical and un-over-engineered** for a 3-person team building in a hackathon context
+- Stay **practical and un-over-engineered** for a small development team
 
 ### Architecture Philosophy
 
@@ -769,9 +769,9 @@ vercel --prod
 - **Supabase:** Free tier (500MB, 2 projects) — sufficient for MVP
 - **MongoDB Atlas:** Free M0 cluster (512MB) — sufficient for MVP ledger
 
-### CI/CD (Optional for Hackathon)
+### Continuous integration and deployment
 
-For hackathon speed, direct push-to-deploy via Vercel + Railway is sufficient. Post-MVP: add GitHub Actions for lint + test before deploy.
+The frontend and API have deployment configurations for Vercel and Railway. Run lint, tests, and the frontend build before deploying.
 
 ---
 
@@ -882,4 +882,4 @@ User Action → React Component
 
 ---
 
-*StockSense SAD v1.0 — Aligned with StockSense PRD v1.0 — Built for Odoo Hackathon 2026*
+*StockSense SAD v1.0 — Aligned with StockSense PRD v1.0*

@@ -4,7 +4,6 @@
 > **Date:** September 26, 2026  
 > **Based on:** PRD v1.0 · SAD v1.0 · UI/UX v1.0  
 > **Team:** 3 Engineers (P1: Backend Lead · P2: Frontend Lead · P3: Fullstack/DB)  
-> **Deadline:** 5:00 PM, September 26, 2026
 
 ---
 
@@ -1281,4 +1280,4 @@ A feature is **done** when ALL of the following are true:
 
 ---
 
-*StockSense Development Plan v1.0 — Synthesized from PRD v1.0 · SAD v1.0 · UI/UX v1.0 — Odoo Hackathon 2026*
+*StockSense Development Plan v1.0 — Synthesized from PRD v1.0 · SAD v1.0 · UI/UX v1.0*

@@ -3,7 +3,6 @@
 > **Version:** 1.0  
 > **Date:** September 26, 2026  
 > **Team Size:** 3  
-> **Hackathon Deadline:** 5:00 PM, September 26, 2026  
 > **Status:** MVP / Active Development
 
 ---
@@ -384,4 +383,4 @@ Every stock movement is logged with:
 
 ---
 
-*StockSense PRD v1.0 — Built for Odoo Hackathon 2026*
+*StockSense PRD v1.0*

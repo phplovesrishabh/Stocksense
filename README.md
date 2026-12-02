@@ -1,584 +1,120 @@
-<div align="center">
-
 # StockSense
 
-### Real-time Inventory Management System — Built for Odoo Hackathon 2026
+StockSense is a team-based inventory web app for tracking products across warehouses. Managers set up the catalog and review stock adjustments. Warehouse staff receive goods, dispatch orders, and submit physical counts. Both roles work from the same inventory on desktop or phone.
 
-[![Status](https://img.shields.io/badge/Status-Active%20Development-brightgreen?style=flat-square)](/)
-[![Version](https://img.shields.io/badge/Version-1.0%20MVP-blue?style=flat-square)](/)
-[![License](https://img.shields.io/badge/License-MIT-purple?style=flat-square)](/)
-[![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)](/)
-[![Node.js](https://img.shields.io/badge/Node.js-Express-339933?style=flat-square&logo=node.js)](/)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%2B%20Auth-3ECF8E?style=flat-square&logo=supabase)](/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=flat-square&logo=mongodb)](/)
+## How teams work
 
-> **Eliminate stock guesswork.** StockSense gives mid-size warehouses live inventory visibility, automated receipt and delivery workflows, and a tamper-proof audit trail — all integrated with Odoo ERP.
+- **Create a workspace.** Sign up as a manager, verify your email, then confirm the generated four-digit code on the same screen. Your team code is also available in **Staff**.
+- **Join a workspace.** Sign up as staff, select an active manager, and enter the code of that manager or an active member of their team. Codes are scoped to a team. The waiting screen shows the request status and lets the applicant withdraw it.
+- **Review requests.** The selected manager accepts or declines requests in **Notifications**. Approval gives staff access to that workspace’s inventory.
+- **Manage access.** In **Staff**, a manager can find someone by their personal code, put access on hold, resume it, or remove membership. A held member keeps their code. A removed member must request approval to rejoin. Managers can promote an active staff member in **Settings → Team members**.
 
-</div>
+| Capability | Manager | Active staff |
+| --- | --- | --- |
+| View dashboard, products, and warehouse stock | Yes | Yes |
+| Create warehouses and create or edit products | Yes | — |
+| Create and validate receipts and deliveries | Yes | Yes |
+| Submit physical counts | Yes | Yes |
+| View adjustments | Team’s adjustments | Own submissions |
+| Approve or reject adjustments | Yes | — |
+| Search and export the ledger, manage staff, configure integrations | Yes | — |
 
----
+## Inventory workflows
 
-## Overview
+| Workflow | What the app does |
+| --- | --- |
+| **Catalog** | Search by product name or SKU (Stock Keeping Unit). View quantities by warehouse, units of measure, and reorder thresholds. |
+| **Receipts** | Select a supplier, destination warehouse, products, and quantities. A receipt moves through Draft → Waiting → Ready → Done. Validating the ready receipt adds stock at the destination. |
+| **Deliveries** | Enter a customer reference and choose a source warehouse. Each selected product shows available stock. Validating a ready delivery deducts stock. If a line is short, validation reports the SKU and requested and available quantities. |
+| **Adjustments** | Choose a warehouse and product, enter a physical count and reason, and submit for approval. Approval applies the difference from the recorded count. A stale count requires review. |
+| **Dashboard** | Five cards summarize products, low stock, out-of-stock items, pending receipts, and pending deliveries. Pending includes draft, waiting, and ready documents. Managers also see recent activity. On phones, navigation opens as a drawer and activity appears as a list. |
+| **Ledger** | Managers can search movements by SKU, product, or transaction reference, open the related document, and export the filtered rows as CSV. |
 
-**StockSense** is a modular, real-time Inventory Management System (IMS) built for mid-size businesses operating **2–5 warehouses** with **500–5,000 SKUs**. It integrates with existing **Odoo ERP** instances to replace fragmented Excel sheets and manual registers with a centralized, role-aware, audit-ready platform.
+Receipt and delivery forms keep unfinished entries in the current browser tab for the signed-in user and team. Reopening the form recovers those entries. **Save as Draft** creates a document in the workspace. Stock changes only when the document is validated. The quantity update and its inventory event commit together in PostgreSQL.
 
-StockSense automates the core stock workflows — receipts, deliveries, and adjustments — while giving managers **live visibility into stock health** across all locations, and providing warehouse staff with a **streamlined guided interface** for day-to-day operations.
+### Optional Odoo catalog import
 
-### The Problem It Solves
+In **Settings → Odoo Integration**, managers can test an XML-RPC connection and use **Save & Sync Products**. The import uses each Odoo product’s internal reference as its SKU and preserves StockSense warehouse quantities and reorder thresholds. The API checks configured teams for a catalog sync every five minutes while it is running.
 
-Mid-size warehouses today rely on a patchwork of spreadsheets, paper registers, and disconnected tools:
+Hosted HTTPS instances under `*.odoo.com` can be configured in Settings. For self-hosted instances, the server’s `ODOO_HOST` and `ODOO_PORT` must match the configured address. Team connection settings are stored in MongoDB with the password encrypted.
 
-| Problem | Impact |
-|---------|--------|
-| No real-time stock visibility | Managers don't know actual levels until end-of-day |
-| Manual double-entry errors | Stock counts are wrong before the day even starts |
-| No proactive alerting | Stockouts discovered after customers complain |
-| Zero audit trail | Damaged, adjusted, or transferred items go untracked |
-| Slow operations | Staff waste time cross-referencing spreadsheets |
+## Run locally
 
-**StockSense fixes all of this** — in a single, demo-ready platform.
+You need Git, Node.js 22.12 or later, a Supabase project, and a reachable MongoDB database. The API connects to MongoDB during startup. The core inventory workflows can run without an Odoo account.
 
----
-
-## Features
-
-### Authentication & Access Control
-- Email + password signup with **OTP email verification**
-- **Role-based access control** — Manager vs. Warehouse Staff
-- JWT-secured sessions; OTP password reset (10-minute expiry)
-- Manager-only routes hidden from Staff (not just disabled)
-
-### Live Dashboard
-- **5 real-time KPIs**: Total Products · Low Stock · Out of Stock · Pending Receipts · Pending Deliveries
-- Dashboard updates **within 2 seconds** of any stock operation (WebSocket push via Supabase Realtime)
-- Low Stock & Out of Stock alert banners with direct navigation
-- Filter by warehouse, document type, and status
-
-### Product Management
-- Create, edit, and view products with SKU, category, UOM, and reorder threshold
-- **Real-time SKU uniqueness check** (500ms debounce)
-- Stock levels shown **per warehouse** on the product detail page
-- Smart search by name or SKU across all products
-
-### Receipts — Incoming Stock
-- Full status workflow: `Draft → Waiting → Ready → Done`
-- Line-item receipt creation with product search
-- **Atomic stock increment** on validation (PostgreSQL transaction)
-- Auto-save draft to localStorage every 30 seconds
-
-### Delivery Orders — Outgoing Stock
-- Full status workflow: `Draft → Waiting → Ready → Done`
-- **Over-delivery blocked** at validation — shows exact shortfall per product
-- Atomic stock decrement with ledger entry on validation
-
-### Stock Adjustments
-- Staff submit physical count discrepancies with reason/notes
-- **Manager approval workflow** — stock only corrects on Manager approve
-- Delta auto-calculated and color-coded (green = surplus, red = deficit)
-
-### Low Stock Alerts
-- Per-product reorder thresholds configured by Manager
-- Alert banner on dashboard when any product drops below threshold
-- Critical "Out of Stock" alert when quantity reaches zero
-
-### Multi-Warehouse Support
-- Stock tracked **per product per warehouse**
-- All receipts, deliveries, and adjustments tied to a specific warehouse
-- Dashboard KPIs filterable by warehouse
-
-### Move History / Stock Ledger
-- **Every stock movement logged** in an append-only audit ledger (MongoDB)
-- Tamper-proof: no updates or deletes ever on ledger entries
-- Filterable by date range, product, warehouse, type, and user
-- Clickable references link back to source receipt/delivery/adjustment
-
-### Odoo ERP Integration
-- Settings panel for Odoo connection (host, port, DB, credentials)
-- **Test Connection** and **Sync Products** from Odoo catalog
-- Graceful stub — app works fully even if Odoo is unavailable
-
----
-
-## Tech Stack
-
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| **Frontend** | React.js (Vite) | Fast dev server, component ecosystem |
-| **UI Components** | shadcn/ui + Radix + Tailwind | Accessible components, rapid development |
-| **State Management** | Zustand | Lightweight, zero boilerplate |
-| **Real-time** | Supabase Realtime (WebSocket) | Native to Supabase, zero extra infra |
-| **Backend** | Node.js + Express.js | REST API, business logic, RBAC middleware |
-| **Primary Database** | Supabase (PostgreSQL) | ACID transactions, Row-Level Security |
-| **Audit Ledger** | MongoDB Atlas | Append-only log, flexible document model |
-| **Auth** | Supabase Auth | OTP email, JWT tokens, built-in |
-| **Odoo Integration** | Odoo XML-RPC | Standard Odoo external API |
-| **Frontend Hosting** | Vercel | Zero-config, instant deploys |
-| **Backend Hosting** | Railway | Auto-detected Node.js, HTTPS included |
-
----
-
-## Architecture
-
-```
-+---------------------------------------------------------------------+
-|                          STOCKSENSE SYSTEM                          |
-|                                                                     |
-|   +-------------+      +------------------+     +---------------+  |
-|   |   React.js  | HTTP |   Node.js /      |PSQL |   Supabase    |  |
-|   |   Frontend  |<---->|   Express API    |<--->|  PostgreSQL   |  |
-|   |  (Vercel)   |      |  (Railway)       |     |  (Primary DB) |  |
-|   +-------------+      +------+-----------+     +---------------+  |
-|          |  WebSocket         |                                     |
-|          |  (Realtime)        | MongoDB Driver                      |
-|          v                    v                                     |
-|   +-------------+      +------------------+                        |
-|   |  Supabase   |      |  MongoDB Atlas   |                        |
-|   |  Realtime   |      |  (Audit Ledger)  |                        |
-|   +-------------+      +------------------+                        |
-|                                |                                    |
-|                         +------v-----------+                       |
-|                         |  Odoo ERP        |                       |
-|                         |  (XML-RPC / REST)|                       |
-|                         +------------------+                       |
-+---------------------------------------------------------------------+
+```sh
+git clone https://github.com/phplovesrishabh/Stocksense.git
+cd Stocksense
+npm ci --prefix server
+npm ci --prefix client
 ```
 
-### Database Responsibility Boundary
+### 1. Configure the environment
 
-| Data | Database | Reason |
-|------|----------|--------|
-| Users, roles, warehouses | Supabase PostgreSQL | Relational, FK dependencies |
-| Products, SKUs, stock levels | Supabase PostgreSQL | ACID, concurrent update safety |
-| Receipts, deliveries, adjustments | Supabase PostgreSQL | Status state machines |
-| Audit / Move History | MongoDB Atlas | Append-only log, flexible schema |
+Use [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example) as starting points. The two Supabase URLs must refer to the same project.
 
----
+| File | Variable | Value or purpose |
+| --- | --- | --- |
+| `server/.env` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Project URL and private server credential |
+| `server/.env` | `MONGODB_URI` | MongoDB connection string for integration settings and audit logs |
+| `server/.env` | `PORT`, `ALLOWED_ORIGINS` | Local values are `3001` and `http://localhost:5173`. Multiple allowed origins are comma-separated. |
+| `server/.env` | `ODOO_ENCRYPTION_KEY` | Optional stable secret for saved Odoo passwords. The fallback derives a key from the Supabase service-role credential. Re-enter saved credentials after rotating the encryption key. |
+| `server/.env` | `ODOO_HOST`, `ODOO_PORT`, `ODOO_DB`, `ODOO_USER`, `ODOO_PASSWORD` | Optional server-side Odoo configuration. Environment credentials are a fallback for the legacy workspace. |
+| `client/.env.local` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Supabase project URL and public client key |
+| `client/.env.local` | `VITE_API_BASE_URL` | `http://localhost:3001/api/v1` locally |
 
-## Project Structure
+Keep private credentials in server environment variables. Vite embeds its client variables in the browser build.
 
-```
-stocksense/
-├── client/                         # React frontend (Vite)
-│   └── src/
-│       ├── api/                    # Axios client + Supabase client
-│       ├── components/
-│       │   ├── ui/                 # Button, Input, Badge, Modal, Table, KPICard
-│       │   ├── layout/             # Sidebar, PageWrapper, PageHeader
-│       │   └── alerts/             # LowStockBanner, OutOfStockBanner
-│       ├── features/
-│       │   ├── auth/               # Login, Signup, OTP, Reset Password
-│       │   ├── dashboard/          # KPI cards, filters, summary table
-│       │   ├── products/           # List, create/edit, detail
-│       │   ├── receipts/           # List, create, detail + validate
-│       │   ├── deliveries/         # List, create, detail + validate
-│       │   ├── adjustments/        # List, create, approve/reject
-│       │   ├── ledger/             # Move history table + filters
-│       │   └── settings/           # Warehouses, users, Odoo integration
-│       ├── hooks/                  # useAuth, useRealtime, useStock
-│       ├── store/                  # Zustand global state
-│       └── router/                 # React Router v6 + ProtectedRoute
-│
-└── server/                         # Node.js backend (Express)
-    ├── config/                     # Supabase, MongoDB, Odoo clients
-    ├── middleware/                  # auth.js (JWT), rbac.js (role guard)
-    ├── routes/                     # One file per resource
-    ├── controllers/                 # Route handler logic
-    ├── services/
-    │   ├── stockService.js         # Atomic stock level updates
-    │   ├── ledgerService.js        # MongoDB append-only writes
-    │   ├── alertService.js         # Low-stock threshold checks
-    │   └── odooService.js          # Odoo XML-RPC integration
-    └── validators/                 # Zod schemas per resource
+### 2. Prepare Supabase
+
+1. On a fresh database, apply [migrations 001 through 005](supabase/migrations) in numeric order. On an existing database, back it up and apply only the outstanding migrations. When upgrading from before 003, stop the old API and scheduled jobs during the transition. Migration 003 groups existing accounts and inventory into a shared legacy workspace. Review its membership before opening public signup.
+2. Enable email/password signup and email confirmation. The signup and recovery screens expect a six-digit code. Configure the confirmation and password recovery email templates to include `{{ .Token }}`. For public signup, configure a production SMTP sender.
+3. If you enable profile photos, provision the `avatars` storage bucket and the upload policies required for signed-in users. See the [bucket setup script](server/setup_avatars_bucket.js).
+
+### 3. Start the website and API
+
+Run each command in a separate terminal from the repository root.
+
+```sh
+npm run dev --prefix server
 ```
 
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js >= 18
-- A [Supabase](https://supabase.com) account (free tier works)
-- A [MongoDB Atlas](https://cloud.mongodb.com) account (free M0 cluster works)
-- Git
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/phplovesrishabh/Stocksense.Odoo.git
-cd Stocksense.Odoo
+```sh
+npm run dev --prefix client
 ```
 
-### 2. Set Up the Backend
+Open the [local website](http://localhost:5173). To check the backend independently, visit [API health](http://localhost:3001/health). The server uses Node’s built-in watch mode during development.
 
-```bash
-cd server
-npm install
+## How the code fits together
+
+| Location | Responsibility |
+| --- | --- |
+| [Client features](client/src/features) | React 19 screens for accounts, inventory, staff, and settings. Vite, React Router, Zustand, Tailwind CSS, and Radix Dialog support the UI. |
+| [Client libraries](client/src/lib) and [hooks](client/src/hooks) | Supabase Auth, authenticated API requests, quantity and reference formatting, live updates, and refresh on reconnect. |
+| [API routes](server/routes) and [controllers](server/controllers) | Express verifies the signed-in user and active team membership. Inventory requests operate in that team’s scope. |
+| [SQL migrations](supabase/migrations) | PostgreSQL stores membership, inventory documents, stock levels, and transactional inventory events. Functions handle team enrollment, approvals, and stock validation. |
+| [Server services](server/services) and [audit model](server/models/AuditLog.js) | Odoo settings and scheduling, stock operation calls, and MongoDB operational audit records. The ledger combines MongoDB records with PostgreSQL inventory events. |
+
+The browser uses **Supabase Auth** for signup, sign-in, and password recovery. It also calls Supabase functions for membership requests and decisions. The Express API uses the prefix `/api/v1` and expects a bearer token on protected routes. Examples include `GET /dashboard`, `GET /products/search?q=...`, `POST /receipts/:id/validate`, and the manager-only `GET /ledger`. See the [route definitions](server/routes) for the complete list.
+
+## Verification and deployment
+
+Run these checks from the repository root:
+
+```sh
+npm test --prefix server
+npm run lint --prefix client
+npm run build --prefix client
 ```
 
-Create `server/.env`:
+The [server tests](server/tests) exercise team isolation, staff management, stock operations, and catalog sync using isolated fixtures. For a release, also test email delivery, manager approval, and a stock movement with two accounts in a test workspace.
 
-```env
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/stocksense
-ODOO_HOST=your_odoo_host          # Optional — app works without Odoo
-ODOO_PORT=8069
-ODOO_DB=your_odoo_db
-ODOO_USER=your_odoo_user
-ODOO_PASSWORD=your_odoo_password
-PORT=3001
-ALLOWED_ORIGINS=http://localhost:5173
-```
+- **Railway API:** Use `server` as the service root, apply the server variables above, set `NODE_ENV=production`, and allow the service to reach MongoDB. The [Railway configuration](server/railway.json) starts `node app.js` and checks `/health`.
+- **Vercel website:** Use `client` as the project root, build with `npm run build`, and publish `dist`. Set the three client variables before building, using the public HTTPS API URL ending in `/api/v1`. The [Vercel rewrite](client/vercel.json) supports direct links to app pages.
+- **Connect the domains:** Set `ALLOWED_ORIGINS` on the API and the Site URL in Supabase Auth to the public frontend origin. Verify signup and recovery from that domain.
 
-### 3. Set Up the Frontend
+## Project references and credits
 
-```bash
-cd client
-npm install
-```
+The [product requirements](StockSense_PRD.md), [architecture design](StockSense_SAD.md), [UI design](StockSense_UIUX.md), and [development plan](StockSense_DevPlan.md) record the original design and planned scope. Use the implementation and migrations for current behavior.
 
-Create `client/.env.local`:
-
-```env
-VITE_SUPABASE_URL=your_supabase_project_url
-VITE_SUPABASE_ANON_KEY=your_anon_key
-VITE_API_BASE_URL=http://localhost:3001/api/v1
-```
-
-### 4. Set Up the Database
-
-In your Supabase project, go to **SQL Editor** and run the schema from [`StockSense_SAD.md`](./StockSense_SAD.md) § 6.1. This creates all 9 tables, indexes, and Row-Level Security policies.
-
-Then in **Supabase Dashboard → Database → Replication**, enable Realtime on:
-`stock_levels` · `receipts` · `deliveries` · `adjustments`
-
-### 5. Run Locally
-
-```bash
-# Terminal 1 — Backend
-cd server
-npm run dev        # nodemon on port 3001
-
-# Terminal 2 — Frontend
-cd client
-npm run dev        # Vite on port 5173
-```
-
-Open [http://localhost:5173](http://localhost:5173)
-
----
-
-## API Reference
-
-All endpoints are prefixed with `/api/v1`. Protected endpoints require `Authorization: Bearer <JWT>`.
-
-### Authentication
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| POST | `/auth/signup` | Public | Register (via Supabase SDK) |
-| POST | `/auth/login` | Public | Login (via Supabase SDK) |
-| POST | `/auth/reset-password` | Public | Trigger OTP email |
-
-### Warehouses
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| GET | `/warehouses` | Any | List all warehouses |
-| POST | `/warehouses` | Manager | Create warehouse |
-| PUT | `/warehouses/:id` | Manager | Update warehouse |
-
-### Products
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| GET | `/products` | Any | List with stock levels |
-| GET | `/products/search?q=` | Any | SKU / name search |
-| GET | `/products/:id` | Any | Product + stock per warehouse |
-| POST | `/products` | Manager | Create product |
-| PUT | `/products/:id` | Manager | Update product |
-
-### Receipts
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| GET | `/receipts` | Any | List (filterable) |
-| GET | `/receipts/:id` | Any | Detail with line items |
-| POST | `/receipts` | Any | Create (status: draft) |
-| PUT | `/receipts/:id/status` | Any | Advance status |
-| POST | `/receipts/:id/validate` | Any | Validate — stock +N |
-
-### Deliveries
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| GET | `/deliveries` | Any | List (filterable) |
-| GET | `/deliveries/:id` | Any | Detail with line items |
-| POST | `/deliveries` | Any | Create (status: draft) |
-| PUT | `/deliveries/:id/status` | Any | Advance status |
-| POST | `/deliveries/:id/validate` | Any | Validate — stock -N |
-
-### Adjustments
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| GET | `/adjustments` | Manager: all / Staff: own | List adjustments |
-| POST | `/adjustments` | Any | Submit adjustment |
-| POST | `/adjustments/:id/approve` | Manager | Approve — apply delta |
-| POST | `/adjustments/:id/reject` | Manager | Reject — no change |
-
-### Dashboard & Ledger
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| GET | `/dashboard/kpis` | Any | Live KPI counts |
-| GET | `/dashboard/alerts` | Any | Low/out-of-stock items |
-| GET | `/ledger` | Any | Paginated move history |
-
-### Standard Response Envelope
-
-```json
-{
-  "success": true,
-  "data": {},
-  "meta": { "page": 1, "total": 120, "limit": 20 },
-  "error": null
-}
-```
-
----
-
-## Role-Based Access
-
-| Capability | Manager | Staff |
-|------------|:-------:|:-----:|
-| View Dashboard KPIs | Yes | Yes |
-| Create / Edit Products | Yes | No |
-| Create Receipts & Deliveries | Yes | Yes |
-| Validate Receipts & Deliveries | Yes | Yes |
-| Submit Stock Adjustments | Yes | Yes |
-| Approve Stock Adjustments | Yes | No |
-| View All Move History | Yes | Own only |
-| Manage Warehouses | Yes | No |
-| Configure Odoo Integration | Yes | No |
-| View User List | Yes | No |
-
----
-
-## Database Schema
-
-### PostgreSQL (Supabase)
-
-```
-user_profiles     → extends Supabase Auth (id, full_name, role)
-warehouses        → id, name, location, created_by
-products          → id, name, sku (UNIQUE), category, uom, reorder_threshold
-stock_levels      → product_id x warehouse_id → quantity  (UNIQUE pair)
-receipts          → id, supplier_name, warehouse_id, status, created_by
-receipt_items     → receipt_id, product_id, quantity
-deliveries        → id, customer_ref, warehouse_id, status, created_by
-delivery_items    → delivery_id, product_id, quantity
-adjustments       → product_id, warehouse_id, recorded_qty, physical_qty,
-                    delta (computed), reason, status, submitted_by, reviewed_by
-```
-
-### MongoDB — `stock_ledger` Collection (Append-Only)
-
-```json
-{
-  "transaction_id": "uuid",
-  "type": "receipt | delivery | adjustment",
-  "product_id": "uuid",
-  "product_sku": "string",
-  "warehouse_id": "uuid",
-  "warehouse_name": "string",
-  "quantity_delta": 50,
-  "quantity_before": 100,
-  "quantity_after": 150,
-  "reference_id": "receipt/delivery/adjustment uuid",
-  "performed_by": {
-    "user_id": "uuid",
-    "full_name": "string",
-    "role": "string"
-  },
-  "timestamp": "ISODate"
-}
-```
-
----
-
-## Design System
-
-StockSense uses a dark-mode-first design system built with CSS custom properties.
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--color-brand-primary` | `#4F6EF7` | Buttons, active nav, links |
-| `--color-brand-secondary` | `#7C3AED` | Accents, badges |
-| `--color-bg-base` | `#0F1117` | Page background |
-| `--color-bg-surface` | `#1A1D27` | Cards, sidebar |
-| `--color-success` | `#10B981` | Done status, success toasts |
-| `--color-warning` | `#F59E0B` | Low stock, Waiting status |
-| `--color-danger` | `#EF4444` | Out-of-stock, errors |
-
-**Typography:** Inter (Google Fonts) — **Base grid:** 8px spacing scale
-
----
-
-## Status Workflow
-
-Both Receipts and Deliveries follow this state machine:
-
-```
-Draft --> Waiting --> Ready --> Done
-  |           |          |
-  +-----------+----------+--> Cancelled
-```
-
-Stock levels update **only** on transition to `Done` via the Validate action.
-
-Stock Adjustments:
-
-```
-Pending Approval --> Approved  (stock delta applied)
-                 --> Rejected  (stock unchanged)
-```
-
----
-
-## Success Metrics
-
-| Metric | Target |
-|--------|--------|
-| End-to-end receipt workflow | Completable in under 2 minutes |
-| End-to-end delivery workflow | Completable in under 2 minutes |
-| Dashboard data freshness | Live updates within 2 seconds |
-| Stock accuracy after validation | 100% match between UI and DB |
-| Low stock alert trigger | Fires within 1 operation of threshold breach |
-| Role enforcement | Staff cannot access Manager routes via URL or API |
-| Audit trail completeness | 100% of Create/Validate/Adjust actions in Move History |
-
----
-
-## MVP Scope
-
-### In Scope
-
-- Auth (Signup / Login / OTP Reset)
-- Role-Based Access (Manager / Staff)
-- Dashboard with Live KPIs
-- Product Management (CRUD + SKU search)
-- Receipt Workflow (incoming stock)
-- Delivery Orders (outgoing stock)
-- Stock Adjustments with Approval Flow
-- Low Stock and Out-of-Stock Alerts
-- Multi-Warehouse Support (2–5 warehouses)
-- Move History / Audit Ledger
-- Odoo ERP Integration (connection + product sync)
-
-### Post-MVP — Not in This Release
-
-Internal Transfers, Barcode/QR scanning, Supplier portal, Purchase Orders, Demand forecasting, Mobile app, Email/SMS notifications, Shipping integrations, Custom reports, Bulk CSV import.
-
----
-
-## Documentation
-
-All project documents are in the repository root:
-
-| Document | Description |
-|----------|-------------|
-| [`StockSense_PRD.md`](./StockSense_PRD.md) | Product Requirements Document — features, user stories, acceptance criteria |
-| [`StockSense_SAD.md`](./StockSense_SAD.md) | System Architecture Document — tech stack, DB schema, API design, data flows |
-| [`StockSense_UIUX.md`](./StockSense_UIUX.md) | UI/UX Design Document — design tokens, components, screen specs, interactions |
-| [`StockSense_DevPlan.md`](./StockSense_DevPlan.md) | Development Plan — phases, tasks, timeline, test scenarios, Definition of Done |
-
----
-
-## Deployment
-
-### Frontend — Vercel
-
-```bash
-# Push to main branch — Vercel auto-deploys
-# Set these environment variables in the Vercel dashboard:
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
-VITE_API_BASE_URL=https://your-api.railway.app/api/v1
-```
-
-### Backend — Railway
-
-```bash
-# Connect GitHub repo — Railway detects Node.js automatically
-# Add all server environment variables in the Railway dashboard
-# Railway provides an HTTPS URL automatically
-```
-
-### Databases
-
-- **Supabase** Free Tier — 500 MB PostgreSQL, 50 MB file storage
-- **MongoDB Atlas** Free M0 Cluster — 512 MB, sufficient for MVP ledger
-
----
-
-## Environment Variables
-
-### Server (`server/.env`)
-
-```env
-SUPABASE_URL=                     # Supabase project URL
-SUPABASE_SERVICE_ROLE_KEY=        # Service role key — never expose to frontend
-MONGODB_URI=                      # MongoDB Atlas connection string
-ODOO_HOST=                        # Optional: Odoo server hostname
-ODOO_PORT=8069
-ODOO_DB=
-ODOO_USER=
-ODOO_PASSWORD=
-PORT=3001
-ALLOWED_ORIGINS=http://localhost:5173
-```
-
-### Client (`client/.env.local`)
-
-```env
-VITE_SUPABASE_URL=                # Same Supabase URL
-VITE_SUPABASE_ANON_KEY=           # Anon/public key — safe to expose to browser
-VITE_API_BASE_URL=http://localhost:3001/api/v1
-```
-
----
-
-## Testing
-
-Run test scenarios manually as described in [`StockSense_DevPlan.md`](./StockSense_DevPlan.md) — Phase 6.
-
-Key test areas:
-
-| Area | Description |
-|------|-------------|
-| **T-AUTH** | Signup, OTP verification, Login, Password Reset |
-| **T-RBAC** | Role enforcement via URL and direct API call |
-| **T-STOCK** | Receipt/Delivery validation, over-delivery block, concurrent updates |
-| **T-LEDGER** | Audit trail completeness and filter accuracy |
-| **T-DASHBOARD** | Real-time KPI update within 2 seconds of a stock operation |
-
----
-
-## Team
-
-| Person | Role | Responsibility |
-|--------|------|---------------|
-| P1 | Backend Lead | Auth, RBAC middleware, Receipts/Deliveries API, Stock Service |
-| P2 | Frontend Lead | React scaffold, UI components, Auth pages, Dashboard Realtime |
-| P3 | Fullstack / DB | DB schema, Products API, Ledger service, Odoo integration |
-
----
-
-## License
-
-This project is licensed under the MIT License.
-
----
-
-<div align="center">
-
-Built for the Odoo Hackathon 2026
-
-**StockSense — Real-time inventory. Zero guesswork.**
-
-</div>
+The interface adapts the Sheen design by Kedhareswer Naidu. Its [MIT notice](client/public/sheen/LICENSE.txt) accompanies the bundled assets. The server package declares ISC. The repository does not currently include a project-wide license file.
