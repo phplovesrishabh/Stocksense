@@ -2,6 +2,8 @@
 
 StockSense is a team-based inventory web app for tracking products across warehouses. Managers set up the catalog and review stock adjustments. Warehouse staff receive goods, dispatch orders, and submit physical counts. Both roles work from the same inventory on desktop or phone.
 
+[Open StockSense](https://stocksense-theta-ten.vercel.app/signup)
+
 ## How teams work
 
 - **Create a workspace.** Sign up as a manager, verify your email, then confirm the generated four-digit code on the same screen. Your team code is also available in **Staff**.
@@ -24,7 +26,7 @@ StockSense is a team-based inventory web app for tracking products across wareho
 | Workflow | What the app does |
 | --- | --- |
 | **Catalog** | Search by product name or SKU (Stock Keeping Unit). View quantities by warehouse, units of measure, and reorder thresholds. |
-| **Receipts** | Select a supplier, destination warehouse, products, and quantities. A receipt moves through Draft → Waiting → Ready → Done. Validating the ready receipt adds stock at the destination. |
+| **Receipts** | Enter the supplier name, choose the destination warehouse, and add products and quantities. A receipt moves through Draft → Waiting → Ready → Done. Validating the ready receipt adds stock at the destination. |
 | **Deliveries** | Enter a customer reference and choose a source warehouse. Each selected product shows available stock. Validating a ready delivery deducts stock. If a line is short, validation reports the SKU and requested and available quantities. |
 | **Adjustments** | Choose a warehouse and product, enter a physical count and reason, and submit for approval. Approval applies the difference from the recorded count. A stale count requires review. |
 | **Dashboard** | Five cards summarize products, low stock, out-of-stock items, pending receipts, and pending deliveries. Pending includes draft, waiting, and ready documents. Managers also see recent activity. On phones, navigation opens as a drawer and activity appears as a list. |
@@ -97,7 +99,7 @@ Open the [local website](http://localhost:5173). To check the backend independen
 
 The browser uses **Supabase Auth** for signup, sign-in, and password recovery. It also calls Supabase functions for membership requests and decisions. The Express API uses the prefix `/api/v1` and expects a bearer token on protected routes. Examples include `GET /dashboard`, `GET /products/search?q=...`, `POST /receipts/:id/validate`, and the manager-only `GET /ledger`. See the [route definitions](server/routes) for the complete list.
 
-## Verification and deployment
+## Verification
 
 Run these checks from the repository root:
 
@@ -107,11 +109,18 @@ npm run lint --prefix client
 npm run build --prefix client
 ```
 
-The [server tests](server/tests) exercise team isolation, staff management, stock operations, and catalog sync using isolated fixtures. For a release, also test email delivery, manager approval, and a stock movement with two accounts in a test workspace.
+The [server tests](server/tests) exercise team isolation, staff management, stock operations, and catalog sync using isolated fixtures.
 
-- **Railway API:** Use `server` as the service root, apply the server variables above, set `NODE_ENV=production`, and allow the service to reach MongoDB. The [Railway configuration](server/railway.json) starts `node app.js` and checks `/health`.
-- **Vercel website:** Use `client` as the project root, build with `npm run build`, and publish `dist`. Set the three client variables before building, using the public HTTPS API URL ending in `/api/v1`. The [Vercel rewrite](client/vercel.json) supports direct links to app pages.
-- **Connect the domains:** Set `ALLOWED_ORIGINS` on the API and the Site URL in Supabase Auth to the public frontend origin. Verify signup and recovery from that domain.
+In the December 3, 2026 live check, a manager approved a staff member’s join request. The staff member created a receipt for three units, the manager validated it, and both accounts then saw three units in stock. Both roles also signed in through the website and opened the product catalog. The accounts had pre-confirmed email addresses, so signup confirmation and password-reset email delivery still need an inbox test.
+
+## Deployment
+
+Vercel serves the website and Render Free runs the Express API. The first inventory request after an idle period can take about a minute while Render wakes the API. Scheduled Odoo imports pause while the service sleeps. [Render Free hosting details](https://render.com/docs/free)
+
+1. **Create the API on Render.** Create a Blueprint from this repository using [render.yaml](render.yaml). It selects the Free plan, installs dependencies in `server`, starts the API with `npm start`, and checks `/health`. Enter `MONGODB_URI`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in the Blueprint form.
+2. **Connect MongoDB Atlas.** In the Render service, open **Connect → Outbound**. Add the listed ranges to the Atlas project’s **IP Access List**. Once they are active, retry the deployment if startup failed and check that the health endpoint returns `{"status":"ok", ...}`. [Live API health](https://stocksense-api-5bcr.onrender.com/health)
+3. **Deploy the website on Vercel.** Select `client` as the project root, run `npm run build`, and publish `dist`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the same Supabase project as the API. Set `VITE_API_BASE_URL` to the public API URL with the `/api/v1` suffix. The live site uses `https://stocksense-api-5bcr.onrender.com/api/v1`. Redeploy after changing a Vite variable so the new value reaches the browser.
+4. **Connect the frontend domain.** Use the public frontend origin for the Blueprint’s `ALLOWED_ORIGINS` and the **Site URL** in Supabase Auth. Test signup confirmation and password recovery from that domain with a mailbox you can check.
 
 ## Project references and credits
 

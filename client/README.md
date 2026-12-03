@@ -1,16 +1,14 @@
-# React + Vite
+# StockSense frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+This React and Vite app provides the manager and staff screens for inventory, shipments, and team membership. It uses Supabase for sign-in and the StockSense API for inventory operations.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Follow the [project setup guide](../README.md#run-locally) to configure `client/.env.local` and start the API. Then run these commands from the `client` directory in a separate terminal.
 
-## React Compiler
+```sh
+npm ci
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Open the [local website](http://localhost:5173). Run `npm run lint` to check the client with Oxlint or `npm run build` to create the production bundle in `dist`. For Vercel settings and the hosted API address, see the [deployment guide](../README.md#deployment).
